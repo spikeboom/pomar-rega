@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#244c3a"><title>Pomar · Rega no tempo certo</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ctext y='26' font-size='28'%3E🌱%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css?v=20261110-cards"><script src="app.js" defer></script><script src="route.js?v=20261110-cards" defer></script>
+</head>
+<body>
+<aside class="sidebar">
+  <a class="brand" href="#hoje"><span class="brand-icon">↟</span> pomar<span class="brand-dot">.</span></a>
+  <p class="brand-sub">CUIDAR TEM SEU TEMPO</p>
+  <nav aria-label="Navegação principal">
+    <a href="#hoje" data-view="hoje"><span>◉</span> Visão de hoje</a>
+    <a href="#roteiro" data-view="roteiro"><span>◎</span> Roteiro do aspersor</a>
+    <a href="#calendario" data-view="calendario"><span>▦</span> Calendário</a>
+    <a href="#mapa" data-view="mapa"><span>◎</span> Mapa e aspersor</a>
+    <a href="#plantas" data-view="plantas"><span>♧</span> Minhas plantas</a>
+    <a href="#historico" data-view="historico"><span>◷</span> Histórico</a>
+    <a href="#guia" data-view="guia"><span>☷</span> Como cuidar</a>
+  </nav>
+  <div class="sidebar-note"><span class="live-dot"></span> Seu jardim, em um só lugar<p>21 árvores no mapa<br>4 referências no calendário</p></div>
+  <a class="backup" href="/api/backup" download>↓ Exportar backup SQL</a>
+</aside>
+<main>
+  <header class="topbar"><span>MEU QUINTAL <span class="slash">/</span> <span id="breadcrumb">VISÃO DE HOJE</span></span><span class="local-label"><i></i> Local e salvo no computador</span></header>
+  <div id="connection-error" class="notice warning" hidden></div>
+  <section id="hoje" class="view">
+    <div class="page-heading"><div><p class="eyebrow" id="today-date">SEU PLANO DE REGA</p><h1>Cada planta, no seu ritmo.</h1><p>Um pouco de atenção hoje. Um quintal mais vivo amanhã.</p></div><button class="button light" data-action="rain">☂ Registrar chuva</button></div>
+    <div class="notice"><strong>O plano do aspersor considera o terreno e as interseções.</strong><a class="button primary" href="#roteiro">Abrir roteiro de pontos e minutos →</a><p>As referências individuais abaixo são do calendário original; use o roteiro para regar com o aspersor.</p></div><div id="setup-notice"></div>
+    <div id="reference-notice"></div>
+    <div id="rain-notice"></div>
+    <div class="hero"><div class="hero-copy"><span class="pill">PLANO CALCULADO · SEM SEMANA FIXA</span><h2 id="hero-title">Preparando seu quintal…</h2><p id="hero-description">O calendário acompanha suas regas e a chuva registrada.</p><button class="button cream" data-action="water">+ Registrar uma rega</button></div><div class="botanical" aria-hidden="true"><div class="orbit one"></div><div class="orbit two"></div><svg viewBox="0 0 300 240"><path d="M150 240Q135 135 180 36M150 190Q95 125 58 102M150 159Q190 103 252 91" fill="none" stroke="#c9d6a5" stroke-width="3"/><path d="M176 65Q121 38 151 0Q211 16 176 65M162 114Q100 93 112 51Q177 57 162 114M153 159Q91 160 75 113Q140 99 153 159M149 208Q79 204 68 157Q136 145 149 208M166 121Q172 54 221 49Q231 101 166 121M156 167Q191 98 252 91Q244 160 156 167M153 211Q180 161 229 164Q217 217 153 211" fill="#a8bc83"/><path d="M150 240Q135 135 180 36" fill="none" stroke="#dae0b7" stroke-width="2"/></svg><span>crescer é um processo.</span></div></div>
+    <div class="stats" id="stats"></div>
+    <p id="hose-note" class="fine"></p>
+    <div class="section-heading"><div><p class="eyebrow">OBSERVE, REGUE, ACOMPANHE</p><h2>Seu quintal hoje</h2></div><a href="#plantas">Ajustar as plantas ↗</a></div>
+    <div id="plant-cards" class="plant-grid"></div>
+    <div class="bottom-grid"><div class="panel"><div class="section-heading compact"><h3>Os próximos dias</h3><a href="#calendario">Ver calendário ↗</a></div><div id="upcoming"></div><p class="fine">Projeção: considera as regas sugeridas feitas e nenhuma chuva futura.</p></div><div class="panel tip"><span class="eyebrow">ANTES DE ABRIR A MANGUEIRA</span><h3>A superfície não conta tudo.</h3><p>Confira a umidade abaixo da superfície e em mais de um ponto sob a copa. Terra seca por cima pode continuar úmida perto das raízes.</p><a href="#guia">Entenda o manejo →</a></div></div>
+  </section>
+  <section id="mapa" class="view" hidden><div class="page-heading"><div><p class="eyebrow">SEU QUINTAL EM ESCALA</p><h1>Mapa e simulação de rega.</h1><p>21 árvores numeradas · classificações e posições salvas no projeto.</p></div><a class="button light" href="mapa.html" target="_blank" rel="noopener">Abrir mapa em tela inteira ↗</a></div><iframe id="map-frame" scrolling="no" title="Mapa e simulador do pomar" style="width:100%;height:1px;border:1px solid #dbe1d7;border-radius:14px" data-src="mapa.html"></iframe></section>
+  <section id="roteiro" class="view" hidden>
+    <div class="page-heading"><div><h1>Calendário do aspersor.</h1></div><div class="route-planner-options"><label class="route-mode-control">Modo<select id="route-mode"><option value="uniform">Original · cobertura uniforme</option><option value="nine">Alternativo · até 9 pontos/dia</option></select></label><div id="route-limit-control" class="route-limit-control"><label for="route-max-stops">Máx. pontos/dia</label><input id="route-max-stops" type="number" min="1" max="50" step="1" value="9" required disabled aria-describedby="route-limit-status" title="De 1 a 50. Inclui as paradas já realizadas no dia. Salvo no projeto."><small id="route-limit-status" role="status">Padrão: 9</small></div><div class="route-limit-control"><label for="route-radius">Raio (cm)</label><input id="route-radius" type="number" min="10" max="2000" step="any" value="143" required disabled aria-describedby="route-radius-status" title="Distância do aspersor até a borda molhada, em centímetros. De 10 a 2000 cm. Compartilhado com o mapa."><small id="route-radius-status" role="status">Carregando…</small></div></div></div>
+    <div class="toolbar panel"><label>Dia da rega<input id="route-date" type="date"></label><button id="route-prev" class="button light" aria-label="Dia anterior">←</button><button id="route-next" class="button light" aria-label="Próximo dia">→</button><button id="route-today" class="button light">Hoje</button><button id="route-build" class="button primary">Calcular roteiro</button><a href="#mapa">Editar árvores e terreno →</a></div>
+    <div id="route-day-status" class="route-day-status" hidden></div>
+    <p id="route-error" role="alert" class="error"></p><div id="route-result"></div>
+  </section>
+  <section id="calendario" class="view" hidden>
+    <div class="page-heading"><div><p class="eyebrow">CICLOS QUE SE ADAPTAM</p><h1>O tempo do seu quintal.</h1><p>Consulte qualquer período de 2000 a 2100. A semana é só uma forma de visualizar.</p></div><button class="button light" data-action="rain">☂ Registrar chuva</button></div>
+    <div class="toolbar panel"><div class="inline"><button id="prev" class="button light" aria-label="Período anterior">←</button><button id="next" class="button light" aria-label="Próximo período">→</button><button id="go-today" class="button light">Hoje</button></div><label>Começar em <input id="calendar-start" type="date" min="2000-01-01" max="2100-01-01"></label><label>Visualização <select id="calendar-days"><option value="28">28 dias</option><option value="7">7 dias</option><option value="90">90 dias</option></select></label></div>
+    <p class="fine">● Rega sugerida &nbsp; <span class="blue">● Chuva registrada</span> &nbsp; ✓ Rega realizada · Clique no dia para ver os detalhes.</p>
+    <p id="calendar-flow" class="fine"></p>
+    <div class="calendar-scroll"><div id="calendar" class="calendar"></div></div>
+    <p><a id="route-for-day" class="button primary" href="#roteiro">Ver pontos e minutos de aspersor para este dia →</a></p><div id="day-detail" class="panel day-detail"></div>
+    <p class="fine">As datas futuras são simulações, não tarefas concluídas. Regas sugeridas para hoje e para o futuro são consideradas feitas apenas para projetar as próximas datas. Sem confirmação, uma tarefa volta a aparecer no dia seguinte. Chuva passada e regas parciais recalculam a projeção.</p>
+  </section>
+  <section id="plantas" class="view" hidden>
+    <div class="page-heading"><div><p class="eyebrow">QUATRO REFERÊNCIAS PARA O CALENDÁRIO</p><h1>Conheça o seu ritmo.</h1><p>Parâmetros por espécie do calendário original. As 21 árvores estão no mapa; os ciclos não são atribuídos automaticamente a cada uma.</p></div><button class="button primary" data-action="flow">Calibrar mangueira</button></div>
+    <div id="flow-summary" class="notice"></div><div id="plant-settings" class="plant-grid settings-grid"></div>
+    <div class="panel"><h3>Os valores iniciais são hipóteses de trabalho</h3><p>60 / 100 / 100 / 250 litros e intervalos de 2 / 3 / 3 / 4 dias foram colocados como exemplos editáveis. Não são uma recomendação validada para seu quintal. Meça a área efetivamente molhada e confira a infiltração antes de seguir o plano.</p><p>Ao mudar volume, intervalo ou área, todo o modelo é recalculado com esses parâmetros, inclusive o passado. Os registros reais permanecem guardados com as quantidades originais.</p><button class="button light" id="acknowledge">Já revisei meus parâmetros</button></div>
+  </section>
+  <section id="historico" class="view" hidden>
+    <div class="page-heading"><div><p class="eyebrow">O QUE REALMENTE ACONTECEU</p><h1>Memória do quintal.</h1><p>Regas e chuvas confirmadas. Apagar um registro também recalcula o calendário.</p></div><div class="inline"><button class="button light" data-action="rain">☂ Chuva</button><button class="button primary" data-action="water">+ Rega</button></div></div>
+    <div id="sprinkler-history" class="panel" style="margin-bottom:18px"></div><div id="history-list" class="panel"></div>
+  </section>
+  <section id="guia" class="view" hidden>
+    <div class="page-heading"><div><p class="eyebrow">MENOS ACHISMO, MAIS OBSERVAÇÃO</p><h1>Água na medida.</h1><p>Um plano simples para ajustar com o que você vê no solo.</p></div></div>
+    <div class="guide-grid">
+      <article class="panel"><span class="step">01</span><h2>Minutos precisam de vazão.</h2><p>Encha um balde com volume conhecido usando a mesma abertura e bico da rega. Cronometre e repita. Vazão = litros × 60 ÷ segundos. Tempo = volume da rega ÷ vazão.</p><p>Exemplo: 10 L em 60 s = 10 L/min. Nesse caso, 8 minutos entregam 80 L e 25 minutos entregam 250 L. Com outra vazão, esses volumes mudam.</p><button class="button light" data-action="flow">Fazer a medição →</button></article>
+      <article class="panel"><span class="step">02</span><h2>O solo decide o intervalo.</h2><p>Sua descrição não basta para classificar o solo. Confira a umidade em diferentes pontos e profundidades antes e depois da rega. Observe se a água entra, empoça ou escorre.</p><p>Se houver escoamento, diminua a vazão e aplique em etapas, com pausas para infiltrar. Se continuar úmido, não regue só para cumprir a agenda; registre a chuva, quando houver, e ajuste o intervalo.</p></article>
+      <article class="panel"><span class="step">03</span><h2>Uma copa grande pede distribuição.</h2><p>A altura do abacateiro não determina sozinha seu consumo. Tamanho da copa, clima, frutos, solo e raízes importam. Espalhe a água por vários pontos sob a copa, afastados do tronco.</p><p>Raízes de abacateiro são sensíveis ao excesso de água. Uma rega longa num único ponto não substitui molhar uma área adequada.</p></article>
+      <article class="panel"><span class="step">04</span><h2>Chuva muda o próximo dia.</h2><p>1 mm de chuva equivale a 1 L/m². O modelo aproveita inicialmente 80%: chuva × área configurada × 0,8. Esse percentual é uma hipótese ajustável, pois copa, escoamento e infiltração variam.</p><p>Chuva fraca repõe parte do saldo. Chuva maior pode repor todo o ciclo; o excedente não fica guardado indefinidamente. Não usamos uma regra fixa de “choveu, pule um dia”.</p></article>
+      <article class="panel wide"><h2>Como o cálculo funciona</h2><p>Cada planta tem um saldo de falta de água entre zero e o volume configurado. Por dia, ele aumenta em volume ÷ intervalo. Chuva e regas reais reduzem esse saldo. Ao chegar ao limite, aparece uma sugestão de rega. Uma rega parcial repõe apenas os litros registrados. Regas atrasadas não acumulam uma dívida infinita.</p><p>O modelo começa com saldo desconhecido tratado como “verificar rega”, não como prova de solo seco. Registre a última rega com data e quantidade conhecida. Se o volume for desconhecido, use um ciclo confirmado como referência: o modelo supõe reposição completa nessa data, preserva os minutos informados e não inventa litros. A sexta-feira de 6 de novembro de 2026 foi confirmada por você como regada nas quatro plantas; os dias anteriores não foram presumidos como realizados.</p><p>O cálculo usa passos diários: chuva é descontada antes das regas do mesmo dia, sem distinguir horários. Não há previsão do tempo, sensores ou cálculo de evapotranspiração. Ajuste a demanda no período seco ou chuvoso pela observação. O calendário semanal original está preservado no README.</p></article>
+      <article class="panel wide sources"><h3>Referências consultadas</h3><p>Princípios de manejo; os números locais do aplicativo não foram prescritos por estas fontes.</p><a href="https://www.atermaisdigital.cnptia.embrapa.br/web/banana/irriga%C3%A7%C3%A3o" target="_blank" rel="noopener">Embrapa · irrigação da bananeira ↗</a><a href="https://ipm.ucanr.edu/home-and-landscape/watering-avocados-and-citrus/" target="_blank" rel="noopener">UC IPM · rega de abacateiros e citros ↗</a><a href="https://ipm.ucanr.edu/agriculture/avocado/monitor-and-manage-irrigation/" target="_blank" rel="noopener">UC IPM · monitoramento da irrigação do abacateiro ↗</a></article>
+    </div>
+  </section>
+  <footer>POMAR <span>Feito para acompanhar o seu quintal. Observe o solo antes de regar.</span></footer>
+</main>
+<dialog id="modal"><form id="modal-form"><div class="modal-heading"><h2 id="modal-title"></h2><button type="button" class="close" aria-label="Fechar">×</button></div><div id="modal-fields"></div><p id="form-error" class="error" role="alert"></p><div class="modal-actions"><button type="button" class="button light close">Cancelar</button><button id="save-button" class="button primary" type="submit">Salvar registro</button></div></form></dialog>
+<div id="toast" role="status" hidden></div>
+</body></html>
