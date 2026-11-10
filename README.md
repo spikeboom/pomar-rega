@@ -23,6 +23,17 @@ inicial é **143 cm**. Mapa, simulação e calendário usam o mesmo raio; as reg
 confirmadas preservam o raio original. A vazão permanece igual: mudar o raio altera
 a área molhada e a quantidade aplicada por metro quadrado, além dos pontos e tempos.
 
+**Vazão (L/min)**, ao lado do raio, também fica disponível nos dois modos. Aceita
+0,01 a 200 L/min, salva ao pressionar Enter ou sair do campo e recalcula o roteiro.
+É a vazão informada para o aspersor: pode ser uma medição na saída ou uma estimativa.
+O valor é compartilhado com o simulador (`map.irrigation.flow`), permanece salvo
+entre acessos e não altera os perfis das paradas já confirmadas. O campo mostra
+duas casas decimais, preservando a precisão salva até uma alteração explícita.
+A calibração do calendário manual é independente. A medição original de 10 L em
+53 s foi feita **na torneira**, e não comprova a vazão na ponta dos 30 m de mangueira.
+O valor existente é preservado até o usuário informar outro; nenhuma perda é
+aplicada automaticamente. Regas presumidas são reconstruídas com a vazão atual.
+
 O modo alternativo (`limited_planner.py`, algoritmo `plant-v3-assumed`) acompanha um
 saldo de litros por planta, limitado a um ciclo. Uma dose incompleta continua
 elegível nos dias seguintes, mesmo abaixo do limiar inicial de 90%; pendências mais
@@ -88,7 +99,7 @@ por trechos do modo original.
 
 A busca escolhe conjuntamente posições e tempos, revisa as posições e verifica
 o limite local numa malha mais fina. Não é um corte dos primeiros pontos de
-um roteiro maior e não garante ótimo global. O raio salvo no mapa e a vazão medida são
+um roteiro maior e não garante ótimo global. O raio e a vazão salvos no mapa são
 usados nos dois modos. A versão anterior está preservada em `data/antes-modo-nove-*`.
 
 ## Regra automática ao encerrar o dia
@@ -151,7 +162,8 @@ no formulário de chuva. A migração v4 preserva os registros existentes.
 Por solicitação do usuário, o cálculo atual distribui a vazão igualmente por toda
 a área do círculo de **raio configurável (inicialmente 1,43 m)**, com aplicação zero
 além do limite escolhido.
-A vazão medida permanece **600/53 = 11,3207547 L/min**. Cada ponto aplica
+A referência inicial da torneira é **600/53 = 11,3207547 L/min**; o cálculo usa
+a vazão configurada para o aspersor. Cada ponto aplica
 `vazão × minutos / (π × raio²)` L/m², independentemente da distância ao centro.
 As sobreposições somam aplicações. O controle de excesso e a verificação espacial
 continuam ativos. Foram removidos os controles de faixas e redistribuição temporal.

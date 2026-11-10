@@ -26,10 +26,11 @@ start
 partition "1. Dados e modelo do terreno" {
   :Ler a data consultada, o modo e os dados salvos\nMapa e árvores, dose e intervalo de cada planta,\nraio, vazão, limite de pontos, chuvas e regas;
   note right
-    Raio e máximo de pontos são configuráveis.
+    Raio, vazão e máximo de pontos são configuráveis.
     O limite começa em 9 pontos/dia.
-    Vazão medida: 10 L / 53 s = 11,32 L/min.
-    Sem medição salva, usa 10 L/min.
+    Medição na torneira: 10 L / 53 s = 11,32 L/min.
+    No aspersor, usa a vazão informada pelo usuário.
+    Sem vazão informada, usa 10 L/min.
   end note
   :Dividir o solo acessível em células de cerca de 20 cm\nCriar uma segunda malha de cerca de 10 cm para conferência\nTestar posições do aspersor em grade de cerca de 50 cm;
   note right
@@ -126,7 +127,7 @@ partition "5. Roteiro mostrado ao usuário" {
     Consultar não confirma uma rega.
     Confirmar salva o registro e recalcula o saldo.
     Desfazer remove o registro e recalcula.
-    Alterar chuva, raio, metas ou limite também recalcula.
+    Alterar chuva, raio, vazão, metas ou limite recalcula.
     A reconstrução presumida usa os parâmetros atuais,
     mas regas confirmadas conservam seu perfil original.
   end note
