@@ -2,6 +2,13 @@
 
 Aplicação local em português: HTML, CSS, JavaScript, Python 3 e SQLite (SQL de verdade, persistido em arquivo). Não precisa de npm, pip, cadastro ou internet. O Python faz a ponte entre a página e o banco; abrir apenas o HTML não inicia a aplicação.
 
+O funcionamento do calendário do aspersor está em um único diagrama:
+[PNG](docs/algoritmo-rega.png) e [fonte PlantUML](docs/algoritmo-rega.puml).
+Ele distingue execução das paradas, dose atendida e saldo que segue para o próximo
+dia, com o exemplo do abacateiro calculado em 10/11/2026. O intervalo cadastrado
+define uma taxa diária estimada; uma rega parcial não inicia uma espera obrigatória
+de vários dias.
+
 ## Modo alternativo: limite de pontos por dia
 
 O seletor **Modo** no Calendário do aspersor permite alternar entre o modelo original
