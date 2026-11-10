@@ -1,0 +1,285 @@
+"""Modo experimental: saldo por planta, área parcial e limite de paradas/dia.
+
+As participações das raízes e a capacidade local são hipóteses de planejamento,
+não estimativas medidas de absorção. Água compartilhada nunca recebe crédito duplo.
+"""
+from datetime import date, timedelta
+import math
+from planner import Planner, targets_for, density
+from spatial_optimizer import verify_and_trim
+
+ALGORITHM_VERSION = 'plant-v3-assumed'
+DEFAULT_MAX_STOPS = 9
+MAX_STOP_LIMIT = 50
+CONCENTRATION = 2.0
+
+
+def validate_max_stops(value):
+    if type(value) is not int or not 1 <= value <= MAX_STOP_LIMIT:
+        raise ValueError(f'Pontos por dia: informe um inteiro entre 1 e {MAX_STOP_LIMIT}.')
+    return value
+
+
+def dose_indicator(required, allocated):
+    """Compara litros atribuídos, antes do teto do crédito, com a dose pendente.
+
+    Usa a precisão de 0,1 L exibida no relatório. O indicador descreve o plano,
+    não um diagnóstico de encharcamento ou de absorção real pela planta.
+    """
+    need, water = round(required, 1), round(allocated, 1)
+    excess = round(max(0., water-need), 1)
+    percent = round(100*water/need, 1) if need > 0 else None
+    if excess > 0:
+        status = 'excess'
+    elif need == 0:
+        status = 'no_need'
+    elif water >= need:
+        status = 'met'
+    elif water >= .9*need:
+        status = 'near'
+    elif water >= .6*need:
+        status = 'partial_high'
+    elif water >= .3*need:
+        status = 'partial_low'
+    else:
+        status = 'low'
+    return {'dose_percent':percent, 'dose_status':status, 'excess_l':excess}
+
+
+class PlantPlanner(Planner):
+    def __init__(self, mapped, targets, resolution=.2, candidates=True):
+        super().__init__(mapped, targets, resolution, candidates)
+        self.enabled = [t for t in targets if t['enabled']]
+        self.by_id = {t['id']:t for t in self.enabled}
+        self.balance = {t['id']:t['volume_l'] for t in self.enabled}
+        self.pending = set(self.balance)
+        self.age = {tid:0 for tid in self.balance}
+        self.owners = [[] for _ in self.cells]
+        self.capacity = [float('inf')]*len(self.cells)
+        self.drain = [0.]*len(self.cells)
+        for t in self.enabled:
+            for k in self.indices[t['id']]:
+                self.owners[k].append((t['id'],t['target_mm']))
+                self.capacity[k] = max(0. if math.isinf(self.capacity[k]) else self.capacity[k],
+                                       CONCENTRATION*t['target_mm'])
+                self.drain[k] = max(self.drain[k],CONCENTRATION*t['target_mm']/t['interval_days'])
+        # Uma única porção física de água é repartida entre as raízes sobrepostas.
+        self.shares = [[(tid,w/sum(v for _,v in owners)) for tid,w in owners]
+                       for owners in self.owners]
+        self.stored = [0.]*len(self.cells)
+        self.headroom = self.capacity.copy()
+        self.tree_rates = []
+        for rates in self.base_rates:
+            credits = {}
+            for k,rate in rates:
+                for tid,share in self.shares[k]:
+                    credits[tid] = credits.get(tid,0.) + rate*self.step**2*share
+            self.tree_rates.append(credits)
+
+    def refresh_headroom(self):
+        self.headroom = [max(0.,cap-stored) for cap,stored in zip(self.capacity,self.stored)]
+
+    def settle(self):
+        for tid in self.pending.copy():
+            if self.balance[tid] <= .03*self.by_id[tid]['volume_l']:
+                self.pending.discard(tid)
+                self.age[tid] = 0
+
+    def advance(self):
+        for t in self.enabled:
+            tid = t['id']
+            self.balance[tid] = min(t['volume_l'],self.balance[tid]+t['volume_l']/t['interval_days'])
+            if self.balance[tid]>=.9*t['volume_l']:self.pending.add(tid)
+            if tid in self.pending:
+                self.age[tid] += 1
+        self.stored = [max(0.,v-d) for v,d in zip(self.stored,self.drain)]
+        self.refresh_headroom()
+
+    def credit_depths(self, depths):
+        credit = {tid:0. for tid in self.balance}
+        for k,depth in enumerate(depths):
+            retained = min(depth,self.headroom[k])
+            self.stored[k] = min(self.capacity[k],self.stored[k]+depth)
+            for tid,share in self.shares[k]:
+                credit[tid] += retained*self.step**2*share
+        for tid,value in credit.items():
+            self.balance[tid] = max(0.,self.balance[tid]-value)
+        self.refresh_headroom()
+        self.settle()
+
+    def water(self, points, config, flow):
+        self.credit_depths([sum(flow*density(math.hypot(x-p['x'],y-p['y']),p['minutes'],config)
+                               for p in points) for x,y in self.cells])
+
+    def rain(self, mm):
+        self.credit_depths([mm]*len(self.cells))
+
+    def full_rain(self):
+        self.balance = {tid:0. for tid in self.balance}
+        self.pending.clear()
+        self.age = {tid:0 for tid in self.age}
+        self.stored = [depth for depth in self.cycle_depth]
+        self.refresh_headroom()
+
+    def legacy(self, event):
+        number = {2:19,3:20,4:15}.get(event.get('plant_id'))
+        for t in self.enabled:
+            if number is None or t.get('treeNo') != number:
+                continue
+            tid=t['id']; indices=self.indices[tid]
+            amount=self.balance[tid] if event.get('basis')=='cycle_reference' else event.get('amount',0.) or 0.
+            self.balance[tid]=max(0.,self.balance[tid]-amount)
+            depth=amount/max(self.step**2,len(indices)*self.step**2)
+            for k in indices:self.stored[k]=min(self.capacity[k],self.stored[k]+depth)
+        self.refresh_headroom()
+        self.settle()
+
+    def due_ids(self):
+        self.pending.update(t['id'] for t in self.enabled if self.balance[t['id']]>=.9*t['volume_l'])
+        return set(self.pending)
+
+    def choose(self, limit, excluded):
+        due=self.due_ids()
+        if limit<=0 or not due:return []
+        demand={tid:self.balance[tid] if tid in due else 0. for tid in self.balance}
+        weight={tid:1.+.1*min(self.age[tid],20) for tid in demand}
+        times={}; applied=[0.]*len(self.cells); credits={tid:0. for tid in demand}
+        # Cache de contribuição uniforme; todo tempo continua limitado pelo solo.
+        def apply(j, minutes):
+            for k,rate in self.base_rates[j]:applied[k]+=rate*minutes
+            for tid,rate in self.tree_rates[j].items():credits[tid]+=rate*minutes
+        def best_stop():
+            best=None; best_gain=4.0
+            total=sum(times.values())
+            for j,c in enumerate(self.candidates):
+                if j in times or (c['x'],c['y']) in excluded:continue
+                upper=min(90.,720.-total, min((self.headroom[k]-applied[k])/rate for k,rate in self.base_rates[j] if rate>0))
+                upper=math.floor((upper+1e-8)*2)/2
+                if upper<.5:continue
+                rates=self.tree_rates[j]
+                for half in range(1,int(upper*2)+1):
+                    minutes=half/2
+                    benefit=0.; useful=0.
+                    for tid,rate in rates.items():
+                        remaining=max(0.,demand[tid]-credits[tid])
+                        gain=min(remaining,rate*minutes)
+                        useful+=gain
+                        benefit+=weight[tid]*(gain+.5*(2*remaining*gain-gain*gain)/self.by_id[tid]['volume_l'])
+                    # Custos evitam alongar uma parada só para desperdiçar água.
+                    score=benefit-.35*max(0.,self.flow*minutes-useful)-.2*minutes
+                    if score>best_gain:
+                        best_gain=score;best=(j,minutes)
+            return best
+        for _ in range(limit):
+            best=best_stop()
+            if best is None:break
+            j,minutes=best;times[j]=minutes;apply(j,minutes)
+        # Reposiciona e redimensiona paradas; não apenas corta um roteiro maior.
+        for _ in range(2):
+            changed=False
+            for old in list(times):
+                minutes=times.pop(old);apply(old,-minutes)
+                best=best_stop()
+                if best is None:
+                    changed=True;continue
+                j,new_minutes=best;times[j]=new_minutes;apply(j,new_minutes)
+                changed |= j!=old or new_minutes!=minutes
+            if not changed:break
+        return [{k:v for k,v in self.candidates[j].items() if k!='links'}|{'minutes':minutes}
+                for j,minutes in times.items()]
+
+    def solve_limited(self, validator, completed, max_stops=DEFAULT_MAX_STOPS):
+        max_stops=validate_max_stops(max_stops)
+        due=self.due_ids();validator.due_ids()
+        remaining_stops=max(0,max_stops-len(completed))
+        excluded={(r['point']['x'],r['point']['y']) for r in completed}
+        points=self.choose(remaining_stops,excluded)
+        points,applied,trimmed=verify_and_trim(validator,points)
+        ordered=[];x,y=self.map['width']/2,self.map['height']
+        while points:
+            nearest=min(points,key=lambda p:(p['x']-x)**2+(p['y']-y)**2)
+            points.remove(nearest);ordered.append(nearest);x,y=nearest['x'],nearest['y']
+        received={tid:0. for tid in validator.balance}
+        for k,depth in enumerate(applied):
+            for tid,share in validator.shares[k]:received[tid]+=depth*validator.step**2*share
+        reports=[];wanted=useful=0.
+        for t in validator.enabled:
+            tid=t['id']; indices=validator.indices[tid]; need=validator.balance[tid]
+            credit=min(need,received[tid]);remaining=max(0.,need-credit)
+            if tid in due:wanted+=need;useful+=credit
+            reports.append({'id':tid,'number':t.get('treeNo'),'name':t.get('species',t['name']),
+                            'due':tid in due,'area':round(len(indices)*validator.step**2,2),
+                            'applied_l':round(received[tid],1),'credited_l':round(credit,1),
+                            'required_l':round(need,1),'remaining_l':round(remaining,1),
+                            'coverage':round(100*credit/need,1) if need>.001 else 100.,
+                            'wet_area_percent':round(100*sum(applied[k]>.01 for k in indices)/len(indices),1) if indices else 0.,
+                            'waiting_days':self.age[tid],
+                            **dose_indicator(need,received[tid])})
+        minutes=sum(p['minutes'] for p in ordered)
+        return {'points':ordered,'minutes':minutes,'liters':round(minutes*self.flow,1),
+                'flow':self.flow,'flow_estimated':not bool(self.config.get('flow')),
+                'unmet_percent':round(100*(wanted-useful)/wanted,1) if wanted else 0.,
+                'pending_l':round(wanted-useful,1),'required_l':round(wanted,1),
+                'reports':reports,'due_count':len(due),'empty_areas':[t.get('treeNo') for t in self.enabled if not validator.indices[t['id']]],
+                'cell_size':self.step,'validation_cell_size':validator.step,'config':self.config,
+                'algorithm':ALGORITHM_VERSION,'mode':'nine','max_stops':max_stops,
+                'remaining_stops':remaining_stops,'completed_stops':len(completed),'concentration_limit':CONCENTRATION,
+                'peak_cycle_ratio':round(max((applied[k]/v for k,v in enumerate(validator.cycle_depth) if v>0),default=0),3),
+                'trimmed_minutes':trimmed,'area_satisfied_percent':0.,
+                'coverage_cells':[{'x':x,'y':y,'ratio':round(applied[k]/validator.cycle_depth[k],2),
+                                   'limit_percent':round(100*(validator.stored[k]+applied[k])/validator.capacity[k],1),
+                                   'over_limit':validator.stored[k]+applied[k]>validator.capacity[k]+1e-7}
+                                  for k,(x,y) in enumerate(validator.cells) if validator.cycle_depth[k]>0 and applied[k]>.01]}
+
+
+def build_limited(mapped,plants,overrides,events,records,efficiency,requested,today,skipped_dates,max_stops=DEFAULT_MAX_STOPS,assume_completed_from=None):
+    max_stops=validate_max_stops(max_stops)
+    if mapped['irrigation'].get('distribution')!='uniform':
+        raise ValueError('O modo com limite de pontos requer distribuição uniforme do aspersor.')
+    targets=targets_for(mapped,plants,overrides)
+    model=PlantPlanner(mapped,targets)
+    validator=PlantPlanner(mapped,targets,resolution=.1,candidates=False)
+    models=[model,validator]
+    planning_start=min(today,requested,assume_completed_from) if assume_completed_from else min(today,requested)
+    # A referência inicial não desliza com a virada do dia: preserva a sequência
+    # dos ciclos presumidos, mesmo depois de 61 dias desde a ativação.
+    first=planning_start-timedelta(days=61)
+    assumed_days=[]
+    by_day={};done={}
+    for e in events:by_day.setdefault(e['date'],[]).append(e)
+    for r in records:done.setdefault(r['date'],[]).append(r)
+    unknown=False;day=first
+    while day<=requested:
+        key=day.isoformat()
+        rain_full=False
+        if day>first:
+            for m in models:m.advance()
+        for e in by_day.get(key,[]):
+            if e['kind']=='rain':
+                if e.get('basis')=='rain_cycle_reference':
+                    rain_full=True
+                    for m in models:m.full_rain()
+                    unknown=False
+                elif e.get('amount') is None:unknown=True
+                else:
+                    for m in models:m.rain(e['amount']*efficiency)
+            elif e['kind']=='water':
+                for m in models:m.legacy(e)
+        completed=done.get(key,[])
+        for r in completed:
+            for m in models:m.water([r['point']],r['config'],r['flow'])
+        if day>=planning_start:
+            plan=model.solve_limited(validator,completed,max_stops)
+            assumed=bool(assume_completed_from and assume_completed_from<=day<today
+                         and key not in skipped_dates and not rain_full)
+            if day==requested:
+                plan.update(date=key,targets=targets,map=mapped,forecast=day>today,
+                            historical=day<today,unknown_rain=unknown,completed=completed,
+                            assumed_completed=assumed,assumed_days=assumed_days)
+                return plan
+            if key not in skipped_dates and not rain_full:
+                for m in models:m.water(plan['points'],model.config,model.flow)
+                if assumed and plan['points']:
+                    assumed_days.append({'date':key,'points':len(plan['points']),
+                                         'minutes':plan['minutes'],'liters':plan['liters']})
+        day+=timedelta(days=1)
