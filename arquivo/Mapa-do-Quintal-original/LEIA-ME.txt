@@ -1,0 +1,43 @@
+MAPA DO QUINTAL
+
+Abra mapa.html com Firefox, Chrome ou Chromium. Funciona sem internet e sem instalação.
+
+Arraste um elemento para mudar sua posição. Clique para editar nome, tamanho,
+posição e rotação no painel. Todas as medidas estão em metros. As posições X e Y
+são medidas do canto superior esquerdo do terreno até o CENTRO de cada elemento.
+As medidas iniciais são estimativas feitas a partir do desenho, não um levantamento.
+
+As edições são salvas automaticamente neste navegador, neste computador, desde que
+o armazenamento local esteja disponível. Mantenha o HTML na mesma pasta e use o
+mesmo navegador. Modo privado ou limpeza de dados pode apagar esse salvamento.
+
+Para guardar as edições em um ARQUIVO, clique em "Baixar HTML atualizado".
+O arquivo baixado abre sozinho e contém o mapa editado, mesmo em outro computador.
+O navegador normalmente coloca os arquivos baixados em Downloads: você pode mover
+a cópia para esta pasta. O navegador não sobrescreve o HTML original automaticamente.
+
+"Exportar dados" gera um backup JSON. "Importar dados" recupera esse backup.
+"Imprimir / PDF" abre a impressão do navegador (escolha Salvar como PDF).
+"Desfazer" reverte alterações durante a sessão. As setas movem o elemento
+selecionado em 1 cm; Shift + seta move em 10 cm. Delete apaga o selecionado.
+
+O desenho original está em referencia-original.png. No mapa, "Ver referência"
+mostra esse desenho em um painel para consulta.
+
+Dimensões iniciais: 10,5 m de largura por 19 m de comprimento, conforme a imagem.
+Você pode corrigir essas medidas no painel. Ao mudar o terreno, as posições dos
+elementos permanecem em metros e são ajustadas se ultrapassarem os limites.
+
+PROTEÇÃO CONTRA MOVIMENTOS ACIDENTAIS
+
+O mapa sempre abre BLOQUEADO, inclusive depois de exportar ou recarregar.
+Clique em "Editar posições" para liberar alterações e em "Concluir edição"
+para bloquear novamente. Consultar e selecionar não move elementos.
+Um deslocamento de menos de 6 pixels durante o clique não inicia um arrasto.
+
+Durante a edição, selecione um elemento e clique em "Fixar este elemento".
+O cadeado individual é salvo junto com o mapa e impede arrasto, movimento
+pelas setas, alteração das medidas e exclusão desse elemento. Para liberar,
+clique em "Elemento fixo · desbloquear". Nomes e cores continuam editáveis.
+
+Desfazer fica na barra superior, visível durante a rolagem.
