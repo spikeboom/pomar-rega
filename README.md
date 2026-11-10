@@ -34,6 +34,30 @@ A calibração do calendário manual é independente. A medição original de 10
 O valor existente é preservado até o usuário informar outro; nenhuma perda é
 aplicada automaticamente. Regas presumidas são reconstruídas com a vazão atual.
 
+### Corrigir os parâmetros das paradas já confirmadas
+
+Em **Calendário do aspersor**, selecione Hoje ou uma data passada, ajuste e salve o
+raio e a vazão no topo e abra **Corrigir raio e vazão deste dia**. O painel mostra
+os novos valores, o número de paradas e o total de litros antes/depois. **Aplicar**
+atualiza somente as paradas confirmadas daquela data; conserva IDs, posições,
+minutos e quantidade de paradas. Não adiciona regas, não muda outros dias e não
+altera a calibração do calendário manual. Salvar os campos do topo, sozinho,
+continua preservando os perfis já registrados.
+
+O saldo, a cobertura e as projeções são reconstruídos usando os registros
+corrigidos. Assim, tanto simular amanhã quanto abrir o dia seguinte de fato usam
+o raio e a vazão corrigidos para a rega anterior. Os cards exibem os valores usados
+e o volume estimado. Corrigir é diferente de confirmar uma nova aplicação.
+
+**Desfazer última correção** restaura exatamente os registros anteriores, sem
+alterar os campos do topo. Várias correções podem ser desfeitas da mais recente
+para a mais antiga em cada data. Confirmações posteriores são preservadas, e uma
+confirmação excluída não é recriada. Uma alteração conflitante interrompe o desfazer
+inteiro. O histórico de correções é persistido em `sprinkler_corrections`, junto do
+banco e do backup SQL, com os conteúdos antes/depois e a data do desfazer. A criação
+da tabela é automática em bancos existentes, sem modificar os registros de rega.
+Roteiros calculados antes de uma alteração precisam ser recalculados.
+
 O modo alternativo (`limited_planner.py`, algoritmo `plant-v3-assumed`) acompanha um
 saldo de litros por planta, limitado a um ciclo. Uma dose incompleta continua
 elegível nos dias seguintes, mesmo abaixo do limiar inicial de 90%; pendências mais

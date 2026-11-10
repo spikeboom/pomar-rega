@@ -123,13 +123,15 @@ endwhile (não)
 partition "5. Roteiro mostrado ao usuário" {
   :Exibir coordenadas e minutos de cada parada pendente\nManter as confirmadas no mapa e nos cards como realizadas;
   :No modo por planta, comparar litros atribuídos com a dose pendente\nMostrar sobra acima de 100% e área molhada separadamente\nAs cores e os tempos do resumo descrevem o roteiro restante;
+  :Correção opcional por dia: aplicar raio e vazão atuais\nàs paradas já confirmadas, mantendo posições e minutos\nRecalcular o saldo e as projeções; guardar o antes/depois\nDesfazer restaura os registros anteriores;
   note right
     Consultar não confirma uma rega.
     Confirmar salva o registro e recalcula o saldo.
     Desfazer remove o registro e recalcula.
     Alterar chuva, raio, vazão, metas ou limite recalcula.
     A reconstrução presumida usa os parâmetros atuais,
-    mas regas confirmadas conservam seu perfil original.
+    mas regas confirmadas usam o perfil registrado
+    (ou o perfil corrigido explicitamente para aquele dia).
   end note
 }
 stop
