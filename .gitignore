@@ -1,0 +1,14 @@
+__pycache__/
+*.py[cod]
+.venv/
+*.log
+
+# Dados de uso e backups locais; o mapa inicial faz parte da aplicação.
+/data/*
+!/data/mapa-inicial.json
+*.sqlite3*
+
+# Configurações locais e credenciais, caso sejam adicionadas no futuro.
+.env
+.env.*
+!.env.example

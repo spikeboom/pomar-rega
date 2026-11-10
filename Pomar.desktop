@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Pomar — quintal e rega
+Comment=Inicia o projeto master do quintal. Acesse http://127.0.0.1:8765/#mapa
+Exec=/home/robertocruz/Documents/pomar-rega/iniciar.sh
+Path=/home/robertocruz/Documents/pomar-rega
+Terminal=true
+Icon=applications-science
+Categories=Utility;
