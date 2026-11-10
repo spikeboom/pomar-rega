@@ -42,17 +42,23 @@ def day_status(db, day):
 
 def post(route, payload, db, number):
     if route == '/api/route/sprinkler':
-        radius=number(payload.get('radius_cm'),10,2000,'Raio (cm)')/100
+        updates={}
+        if 'radius_cm' in payload:
+            updates['radius']=number(payload['radius_cm'],10,2000,'Raio (cm)')/100
+        if 'flow_lpm' in payload:
+            updates['flow']=number(payload['flow_lpm'],.01,200,'Vazão (L/min)')
+        if not updates:raise ValueError('Informe o raio ou a vazão do aspersor.')
         if not db.in_transaction:db.execute('BEGIN IMMEDIATE')
         row=db.execute("SELECT content,revision FROM project_documents WHERE key='map'").fetchone()
         mapped=json.loads(row['content']); revision=row['revision']
-        if mapped['irrigation']['radius'] != radius:
-            mapped['irrigation']['radius']=radius
+        if any(mapped['irrigation'].get(key)!=value for key,value in updates.items()):
+            mapped['irrigation'].update(updates)
             mapped=validate_map(mapped)
             db.execute("UPDATE project_documents SET content=?,revision=revision+1 WHERE key='map'",
                        (json.dumps(mapped,ensure_ascii=False,allow_nan=False),))
             revision+=1
-        return {'ok':True,'radius':radius,'revision':revision,'previous_revision':row['revision']}
+        return {'ok':True,'radius':mapped['irrigation']['radius'],'flow':mapped['irrigation'].get('flow'),
+                'revision':revision,'previous_revision':row['revision']}
     if route == '/api/route/preferences':
         max_stops=validate_max_stops(payload.get('max_stops'))
         if route_preferences(db)['max_stops'] != max_stops:

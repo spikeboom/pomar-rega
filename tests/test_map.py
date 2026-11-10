@@ -114,7 +114,33 @@ class MapTests(unittest.TestCase):
             self.assertEqual(self.request('/api/route/sprinkler', {'radius_cm': boundary})[0], 200)
             self.assertEqual(json.loads(self.request('/api/map')[1])['map']['irrigation']['radius'], boundary / 100)
 
-    def test_new_radius_invalidates_plans_and_preserves_confirmed_radius(self):
+    def test_route_flow_persists_without_changing_radius_or_manual_calibration(self):
+        before = json.loads(self.request('/api/map')[1])
+        manual_settings = json.loads(self.request('/api/state')[1])['settings']
+        status, body = self.request('/api/route/sprinkler', {'flow_lpm': 7.5})
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(body)['flow'], 7.5)
+        self.assertEqual(json.loads(body)['radius'], before['map']['irrigation']['radius'])
+        server.initialize()
+        expected = copy.deepcopy(before)
+        expected['map']['irrigation']['flow'] = 7.5
+        expected['revision'] += 1
+        self.assertEqual(json.loads(self.request('/api/map')[1]), expected)
+        self.assertEqual(json.loads(self.request('/api/state')[1])['settings'], manual_settings)
+        self.assertEqual(self.request('/api/route/sprinkler', {'flow_lpm': 7.5})[0], 200)
+        self.assertEqual(json.loads(self.request('/api/map')[1]), expected)
+        self.assertEqual(self.request('/api/map', before)[0], 409)
+        for invalid in (None, True, 0, .001, 201, 'abc', float('nan'), float('inf')):
+            with self.subTest(invalid=invalid):
+                # Uma vazão inválida também impede salvar o raio enviado junto.
+                self.assertEqual(self.request('/api/route/sprinkler', {'flow_lpm': invalid, 'radius_cm': 200})[0], 400)
+                self.assertEqual(json.loads(self.request('/api/map')[1]), expected)
+        self.assertEqual(self.request('/api/route/sprinkler', {'unknown': 1})[0], 400)
+        for boundary in (.01, 200):
+            self.assertEqual(self.request('/api/route/sprinkler', {'flow_lpm': boundary})[0], 200)
+            self.assertEqual(json.loads(self.request('/api/map')[1])['map']['irrigation']['flow'], boundary)
+
+    def test_new_settings_invalidate_plans_and_preserve_confirmed_profile(self):
         def post(route, payload):
             status, body = self.request('/api/route/' + route, payload)
             self.assertEqual(status, 200, body)
@@ -133,9 +159,18 @@ class MapTests(unittest.TestCase):
             updated = post('build', payload | {'mode': mode})
             self.assertEqual(updated['config']['radius'], 2)
             self.assertEqual(updated['flow'], plan['flow'])
+        post('sprinkler', {'flow_lpm': 7.5})
+        self.assertEqual(self.request('/api/route/confirm', {
+            'run_id': updated['id'], 'point_id': updated['points'][0]['id'], 'minutes': 1})[0], 400)
+        revised = post('build', payload)
+        self.assertEqual(revised['flow'], 7.5)
+        self.assertEqual(revised['config']['flow'], 7.5)
+        self.assertEqual(revised['config']['radius'], 2)
+        self.assertEqual(revised['liters'], round(revised['minutes'] * 7.5, 1))
         with server.connect() as db:
             self.assertEqual(db.execute('SELECT content FROM sprinkler_done').fetchone()[0], original_record)
         self.assertEqual(json.loads(original_record)['config']['radius'], plan['config']['radius'])
+        self.assertEqual(json.loads(original_record)['flow'], plan['flow'])
 
 
 if __name__ == '__main__':

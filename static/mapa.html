@@ -40,11 +40,12 @@ let simulation=null;
 function localRecovery(){try{localStorage.setItem(storageKey(),JSON.stringify(state));return true}catch(e){return false}}
 function persist(){const local=localRecovery();if(!served){$('status').textContent=local?'✓ Salvo neste navegador · cópia independente':'Baixe o HTML para guardar as edições';return}savePending=true;$('status').textContent=saveConflict?'Conflito entre abas: exporte suas edições antes de recarregar.':'Salvando no projeto…';clearTimeout(saveTimer);saveTimer=setTimeout(saveServer,250)}
 async function saveServer(){if(!serverReady||saveBusy||saveConflict)return;saveBusy=true;while(savePending){savePending=false;const snapshot=JSON.stringify(state);try{const response=await fetch('/api/map',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({map:JSON.parse(snapshot),revision})});const result=await response.json();if(!response.ok){if(response.status===409)saveConflict=true;throw Error(result.error||'Falha no salvamento.')}revision=result.revision;if(window.parent!==window)window.parent.invalidateSprinklerRoute?.();$('status').textContent=savePending?'Salvando no projeto…':'✓ Salvo no banco do projeto';$('retrySave').hidden=true}catch(error){savePending=true;$('status').textContent='Edições ainda não salvas no banco: '+error.message;$('retrySave').hidden=false;break}}saveBusy=false}
-// Sincroniza o raio alterado no calendário sem substituir posições ou edições pendentes.
+// Sincroniza raio e vazão alterados no calendário sem substituir posições ou edições pendentes.
 window.syncSavedSprinkler=data=>{
   if(!served||!serverReady||savePending||saveBusy||saveConflict||drag||revision!==data.previous_revision)return false;
-  state.irrigation.radius=data.radius;revision=data.revision;
-  for(const previous of history)previous.irrigation.radius=data.radius;
+  const settings={radius:data.radius};if(Object.hasOwn(data,'flow'))settings.flow=data.flow;
+  Object.assign(state.irrigation,settings);revision=data.revision;
+  for(const previous of history)Object.assign(previous.irrigation,settings);
   render();localRecovery();$('status').textContent='✓ Salvo no banco do projeto';return true;
 };
 $('retrySave').onclick=()=>saveServer();
