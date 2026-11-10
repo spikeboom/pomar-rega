@@ -61,3 +61,11 @@ CREATE TABLE IF NOT EXISTS sprinkler_done (
  point_id TEXT NOT NULL, date TEXT NOT NULL, content TEXT NOT NULL,
  UNIQUE(run_id, point_id)
 );
+CREATE TABLE IF NOT EXISTS sprinkler_corrections (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ date TEXT NOT NULL,
+ content TEXT NOT NULL,
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ undone_at TEXT
+);
+CREATE INDEX IF NOT EXISTS sprinkler_corrections_date ON sprinkler_corrections(date, id);

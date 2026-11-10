@@ -6,6 +6,7 @@ from planner import build_plan
 from spatial_optimizer import ALGORITHM_VERSION
 from limited_planner import ALGORITHM_VERSION as LIMITED_VERSION, DEFAULT_MAX_STOPS, validate_max_stops
 from map_store import validate_map
+import day_corrections
 
 
 def route_preferences(db):
@@ -41,6 +42,17 @@ def day_status(db, day):
 
 
 def post(route, payload, db, number):
+    if route in ('/api/route/correct-day','/api/route/undo-correction'):
+        day=date.fromisoformat(payload['date'])
+        if not date(2000,1,1)<=day<=date.today():
+            raise ValueError('Corrija somente dias que já chegaram, desde 2000.')
+        if not db.in_transaction:db.execute('BEGIN IMMEDIATE')
+        if payload.get('basis_token')!=basis_token(db):
+            raise ValueError('Os dados mudaram. Recalcule o roteiro antes de corrigir ou desfazer.')
+        if route=='/api/route/undo-correction':
+            return day_corrections.undo(db,day.isoformat(),payload.get('correction_id'))
+        mapped=json.loads(db.execute("SELECT content FROM project_documents WHERE key='map'").fetchone()['content'])
+        return day_corrections.apply(db,day.isoformat(),mapped['irrigation'])
     if route == '/api/route/sprinkler':
         updates={}
         if 'radius_cm' in payload:
@@ -126,6 +138,7 @@ def post(route, payload, db, number):
         plan['preferences']=preferences
         plan['policy']=policy
         plan['day_status']=day_status(db,requested.isoformat())
+        plan['day_correction']=day_corrections.status(db,requested.isoformat(),mapped['irrigation'])
         names={p['id']:p['name'] for p in plants}
         plan['manual_watering']=[e|{'plant_name':names.get(e['plant_id'],'Planta')} for e in events if e['date']==requested.isoformat() and e['kind']=='water']
         plan['id']=uuid.uuid4().hex

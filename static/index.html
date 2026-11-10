@@ -4,7 +4,7 @@
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#244c3a"><title>Pomar · Rega no tempo certo</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ctext y='26' font-size='28'%3E🌱%3C/text%3E%3C/svg%3E">
-  <link rel="stylesheet" href="style.css?v=20261110-flow"><script src="app.js?v=20261110-flow" defer></script><script src="route.js?v=20261110-flow" defer></script>
+  <link rel="stylesheet" href="style.css?v=20261110-correction"><script src="app.js?v=20261110-correction" defer></script><script src="route.js?v=20261110-correction" defer></script>
 </head>
 <body>
 <aside class="sidebar">
@@ -42,6 +42,7 @@
     <div class="page-heading"><div><h1>Calendário do aspersor.</h1></div><div class="route-planner-options"><label class="route-mode-control">Modo<select id="route-mode"><option value="uniform">Original · cobertura uniforme</option><option value="nine">Alternativo · até 9 pontos/dia</option></select></label><div id="route-limit-control" class="route-limit-control"><label for="route-max-stops">Máx. pontos/dia</label><input id="route-max-stops" type="number" min="1" max="50" step="1" value="9" required disabled aria-describedby="route-limit-status" title="De 1 a 50. Inclui as paradas já realizadas no dia. Salvo no projeto."><small id="route-limit-status" role="status">Padrão: 9</small></div><div class="route-limit-control"><label for="route-radius">Raio (cm)</label><input id="route-radius" type="number" min="10" max="2000" step="any" value="143" required disabled aria-describedby="route-radius-status" title="Distância do aspersor até a borda molhada, em centímetros. De 10 a 2000 cm. Compartilhado com o mapa."><small id="route-radius-status" role="status">Carregando…</small></div><div class="route-limit-control"><label for="route-flow">Vazão (L/min)</label><input id="route-flow" type="number" min="0.01" max="200" step="0.01" required disabled aria-describedby="route-flow-status" title="Vazão informada para o aspersor, medida na saída ou estimada. De 0,01 a 200 L/min. Salva no projeto."><small id="route-flow-status" role="status">Carregando…</small></div></div></div>
     <div class="toolbar panel"><label>Dia da rega<input id="route-date" type="date"></label><button id="route-prev" class="button light" aria-label="Dia anterior">←</button><button id="route-next" class="button light" aria-label="Próximo dia">→</button><button id="route-today" class="button light">Hoje</button><button id="route-build" class="button primary">Calcular roteiro</button><a href="#mapa">Editar árvores e terreno →</a></div>
     <div id="route-day-status" class="route-day-status" hidden></div>
+    <div id="route-day-correction" hidden></div>
     <p id="route-error" role="alert" class="error"></p><div id="route-result"></div>
   </section>
   <section id="calendario" class="view" hidden>

@@ -57,7 +57,7 @@
  const coverageBand=ratio=>coverageScale().find(b=>b.inclusive?ratio<=b.limit:ratio<b.limit);
  let plan=null,busy=false,sequence=0,preferencesReady=false,savedStopLimit=9,savedRadius=1.43,savedFlow=null;
  const routeControls=['route-build','route-date','route-prev','route-next','route-today','route-mode'];
- function setControlsBusy(disabled){for(const id of routeControls)el(id).disabled=disabled;el('route-max-stops').disabled=disabled||!preferencesReady;el('route-radius').disabled=disabled||!preferencesReady;el('route-flow').disabled=disabled||!preferencesReady}
+ function setControlsBusy(disabled){for(const id of routeControls)el(id).disabled=disabled;el('route-max-stops').disabled=disabled||!preferencesReady;el('route-radius').disabled=disabled||!preferencesReady;el('route-flow').disabled=disabled||!preferencesReady;el('route-day-correction').querySelectorAll('button').forEach(b=>b.disabled=disabled||b.dataset.unavailable==='true')}
  function syncLimitControl(){
   el('route-limit-control').hidden=el('route-mode').value!=='nine';
   el('route-max-stops').value=savedStopLimit;
@@ -73,7 +73,7 @@
  window.openSprinklerRoute=()=>{if(!plan&&!busy)build()};
  window.invalidateSprinklerRoute=()=>{plan=null;if(!el('roteiro').hidden&&!busy)build()};
  for(const [id,delta]of [['route-prev',-1],['route-next',1]])el(id).onclick=()=>{const d=new Date(el('route-date').value+'T12:00:00');d.setDate(d.getDate()+delta);const next=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;if(next<el('route-date').min||next>el('route-date').max)return;el('route-date').value=next;el('route-date').onchange()};
- el('route-build').onclick=build;el('route-date').onchange=()=>{plan=null;el('route-result').replaceChildren();el('route-day-status').hidden=true;build()};
+ el('route-build').onclick=build;el('route-date').onchange=()=>{plan=null;el('route-result').replaceChildren();el('route-day-status').hidden=true;el('route-day-correction').hidden=true;build()};
  el('route-mode').onchange=()=>{try{localStorage.setItem('pomar-route-mode',el('route-mode').value)}catch{}syncLimitControl();el('route-date').onchange()};
  el('route-max-stops').oninput=()=>{el('route-limit-status').textContent='Enter ou sair para salvar'};
  el('route-max-stops').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();e.target.blur()}};
@@ -86,7 +86,7 @@
   try{
    const result=await request('/api/route/preferences',{max_stops:input.valueAsNumber});
    savedStopLimit=result.max_stops;syncLimitControl();el('route-limit-status').textContent='Salvo no projeto';
-   plan=null;el('route-result').replaceChildren();el('route-day-status').hidden=true;busy=false;await build();
+   plan=null;el('route-result').replaceChildren();el('route-day-status').hidden=true;el('route-day-correction').hidden=true;busy=false;await build();
   }catch(error){input.value=savedStopLimit;el('route-limit-status').textContent='Não foi salvo';el('route-error').textContent=error.message}
   finally{busy=false;setControlsBusy(false);renderDayStatus()}
  };
@@ -102,7 +102,7 @@
    const result=await request('/api/route/sprinkler',{radius_cm:input.valueAsNumber});
    savedRadius=result.radius;input.value=Number((savedRadius*100).toFixed(6));el('route-radius-status').textContent='Salvo no projeto';
    el('map-frame').contentWindow?.syncSavedSprinkler?.(result);
-   plan=null;el('route-result').replaceChildren();el('route-day-status').hidden=true;busy=false;await build();
+   plan=null;el('route-result').replaceChildren();el('route-day-status').hidden=true;el('route-day-correction').hidden=true;busy=false;await build();
   }catch(error){input.value=Number((savedRadius*100).toFixed(6));el('route-radius-status').textContent='Não foi salvo';el('route-error').textContent=error.message}
   finally{busy=false;setControlsBusy(false);renderDayStatus()}
  };
@@ -118,7 +118,7 @@
    const result=await request('/api/route/sprinkler',{flow_lpm:input.valueAsNumber});
    savedFlow=result.flow;input.value=Number(savedFlow.toFixed(2));el('route-flow-status').textContent='Salvo no projeto';
    el('map-frame').contentWindow?.syncSavedSprinkler?.(result);
-   plan=null;el('route-result').replaceChildren();el('route-day-status').hidden=true;busy=false;await build();
+   plan=null;el('route-result').replaceChildren();el('route-day-status').hidden=true;el('route-day-correction').hidden=true;busy=false;await build();
   }catch(error){input.value=Number((savedFlow??10).toFixed(2));el('route-flow-status').textContent='Não foi salvo';el('route-error').textContent=error.message}
   finally{busy=false;setControlsBusy(false);renderDayStatus()}
  };
@@ -130,13 +130,42 @@
   if(el('route-date').value===calendarDay)el('route-date').value=next;
   calendarDay=next;
   const end=new Date();end.setDate(end.getDate()+60);el('route-date').max=`${end.getFullYear()}-${String(end.getMonth()+1).padStart(2,'0')}-${String(end.getDate()).padStart(2,'0')}`;
-  plan=null;el('route-result').replaceChildren();el('route-day-status').hidden=true;
+  plan=null;el('route-result').replaceChildren();el('route-day-status').hidden=true;el('route-day-correction').hidden=true;
   if(!el('roteiro').hidden)build();
  }
  window.addEventListener('focus',checkDayRollover);setInterval(checkDayRollover,60000);
 
+ let correctionNotice=null;
+ function renderDayCorrection(){
+  const host=el('route-day-correction'),c=plan?.day_correction;
+  if(!plan||plan.forecast||!c||(!c.record_count&&!c.undo_id)){host.hidden=true;return}
+  const open=host.dataset.date===plan.date&&host.querySelector('details')?.open;
+  const label=new Date(plan.date+'T12:00:00').toLocaleDateString('pt-BR');
+  host.hidden=false;host.dataset.date=plan.date;
+  host.innerHTML=`<details class="route-correction" ${open?'open':''}><summary>Corrigir raio e vazão deste dia</summary>
+   <p><strong>${label}</strong> · ${c.record_count} parada(s) confirmada(s). Aplicar <strong>${nf(c.radius*100)} cm e ${nf(c.flow)} L/min${c.flow_estimated?' (padrão provisório)':''}</strong>, conforme os valores salvos no topo.</p>
+   <p>Total estimado das confirmadas: <strong>${nf(c.liters_before)} → ${nf(c.liters_after)} L</strong>. Posições e minutos são mantidos; cobertura, saldo e próximas datas serão recalculados.</p>
+   <div class="route-correction-actions"><button class="button primary" data-correct-day data-unavailable="${!c.different_count}" ${busy||!c.different_count?'disabled':''}>${c.different_count?`Aplicar a ${c.different_count} parada(s) deste dia`:'Confirmadas já usam esses valores'}</button>${c.undo_id?`<button class="button light" data-undo-correction="${c.undo_id}" ${busy?'disabled':''}>Desfazer última correção</button>`:''}</div>
+   ${c.undo_id?'<p>Desfazer restaura os valores anteriores dos registros; os campos do topo continuam como estão.</p>':''}
+   <p class="route-correction-message" role="status">${correctionNotice?.date===plan.date?escape(correctionNotice.text):''}</p>
+  </details>`;
+ }
+ el('route-day-correction').onclick=async e=>{
+  const apply=e.target.closest('[data-correct-day]'),undo=e.target.closest('[data-undo-correction]');
+  if((!apply&&!undo)||!plan||busy)return;
+  const day=plan.date,payload={date:day,basis_token:plan.basis_token};
+  if(undo)payload.correction_id=Number(undo.dataset.undoCorrection);
+  busy=true;setControlsBusy(true);renderDayStatus();el('route-error').textContent='';
+  try{
+   const result=await request(undo?'/api/route/undo-correction':'/api/route/correct-day',payload);
+   correctionNotice={date:day,text:undo?`Correção desfeita: ${result.restored} registro(s) restaurado(s).`:`${result.changed} parada(s) corrigida(s). As próximas datas usarão esses registros corrigidos.`};
+   busy=false;await build();if(typeof load==='function')await load();
+  }catch(error){el('route-error').textContent=error.message}
+  finally{busy=false;setControlsBusy(false);renderDayStatus()}
+ };
  function renderDayStatus(){
-  if(!plan){el('route-day-status').hidden=true;return}
+  renderDayCorrection();
+  if(!plan){el('route-day-status').hidden=true;el('route-day-correction').hidden=true;return}
   const d=plan.day_status||{},future=plan.forecast;
   const dateLabel=new Date(plan.date+'T12:00:00').toLocaleDateString('pt-BR');
   const automatic=plan.policy?.assume_completed_from&&plan.date>=plan.policy.assume_completed_from;
@@ -167,7 +196,7 @@
  function renderStops(readOnly){
   return displayedStops().map(({key,point:pt,record,label,radius})=>`<article class="route-step${record?' completed':''}" data-step="${escape(key)}"${record?` data-record="${record.record_id}"`:''}>
    <button class="button light" data-highlight="${escape(key)}">${label} · ${escape(pt.id)}</button><strong>${nf(pt.minutes)} min</strong>
-   <p>X ${nf(pt.x)} m · Y ${nf(pt.y)} m${record?` · Raio usado: ${nf(radius*100)} cm`:''}</p>
+   <p>X ${nf(pt.x)} m · Y ${nf(pt.y)} m${record?` · Raio usado: ${nf(radius*100)} cm · ${nf(record.flow)} L/min · ${nf(record.flow*pt.minutes)} L estimados`:''}</p>
    ${record?`<span class="route-completed-label">✓ Rega realizada</span><button class="button light" data-undo-record="${record.record_id}">Desfazer confirmação</button>`:readOnly?`<small>${plan.assumed_completed?'Rega presumida':plan.historical?'Simulação do passado':plan.day_status?.no_water?'Dia sem rega manual':'Projeção futura'}</small>`:`<label>Minutos realizados<input type="number" min="0.1" max="720" step="0.1" value="${pt.minutes}" required data-minutes="${escape(pt.id)}"></label><button class="button primary" data-done="${escape(pt.id)}">Confirmar esta parada</button>`}
   </article>`).join('')+(!plan.points.length?'<p>Sem paradas pendentes para as metas atuais.</p>':'');
  }
