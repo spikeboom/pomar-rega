@@ -1,0 +1,141 @@
+@startuml
+' Fluxo baseado em planner_api.py, planner.py, limited_planner.py
+' e spatial_optimizer.py. Um único diagrama de atividades.
+title Pomar — como o algoritmo escolhe onde e por quantos minutos regar
+
+skinparam backgroundColor #FAFBF6
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 13
+skinparam shadowing false
+skinparam ArrowColor #476650
+skinparam activity {
+  BackgroundColor #EDF3E6
+  BorderColor #648255
+  FontColor #263B2F
+  DiamondBackgroundColor #FFF1CE
+  DiamondBorderColor #AC8C45
+  StartColor #244C3A
+  EndColor #244C3A
+}
+skinparam note {
+  BackgroundColor #F4F3E9
+  BorderColor #A5AE94
+}
+
+start
+partition "1. Dados e modelo do terreno" {
+  :Ler a data consultada, o modo e os dados salvos\nMapa e árvores, dose e intervalo de cada planta,\nraio, vazão, limite de pontos, chuvas e regas;
+  note right
+    Raio e máximo de pontos são configuráveis.
+    O limite começa em 9 pontos/dia.
+    Vazão medida: 10 L / 53 s = 11,32 L/min.
+    Sem medição salva, usa 10 L/min.
+  end note
+  :Dividir o solo acessível em células de cerca de 20 cm\nCriar uma segunda malha de cerca de 10 cm para conferência\nTestar posições do aspersor em grade de cerca de 50 cm;
+  note right
+    Exclui construções e posições a menos
+    de 20 cm do centro das árvores.
+    As áreas de rega são círculos estimados,
+    recortados pelos limites do terreno.
+    As malhas ficam mais largas em terrenos grandes.
+  end note
+  :Calcular a contribuição de cada posição\nAplicação uniforme = vazão × minutos / (pi × raio²)\nFora do raio, aplicação zero;
+  note right
+    Sobreposições somam a água física no solo.
+    No modo por planta, a água em raízes compartilhadas
+    é repartida pela referência de litros por área.
+    O mesmo litro não é creditado inteiro a duas plantas.
+  end note
+  :Fixar o início do planejamento na menor data entre\nhoje, consulta e ativação da regra automática, se existir\nIniciar a reconstrução 61 dias antes dessa referência;
+}
+
+while (Ainda há dia a reconstruir até a data consultada?) is (sim)
+  partition "2. Saldo de água de cada dia" {
+    :Avançar o saldo em dose / intervalo por dia\nLimitá-lo a uma dose completa, sem dívida infinita\nNo modo por planta, recuperar também a capacidade do solo;
+    note right
+      No primeiro dia, apenas inicializa os saldos.
+      Modo por planta: saldo em litros por árvore.
+      Original: déficit em L/m² por trecho.
+    end note
+    if (Dia marcado como «Choveu»?) then (sim)
+      :Considerar o ciclo de todas as plantas reposto\nSem inventar uma quantidade de chuva em mm;
+    else (não)
+      :Se houver chuva medida, aplicar mm × eficiência\nChuva apenas observada, sem mm, não gera crédito numérico;
+    endif
+    :Aplicar regas manuais identificáveis e paradas confirmadas\nCada parada usa os minutos, a vazão e o raio registrados\nDescontar essa água antes de planejar o restante;
+  }
+
+  if (Já chegou ao início do planejamento?) then (sim)
+    partition "3. Escolha conjunta de posições e tempos" {
+      if (Modo alternativo por planta?) then (sim)
+        :Selecionar plantas com pelo menos 90% da dose pendente\nManter pendências anteriores até restar no máximo 3%\nDar mais prioridade às pendências antigas;
+        :Vagas = máximo configurado − paradas já confirmadas\nNunca usar número negativo\nExcluir posições já confirmadas naquele dia;
+        note right
+          Permite atender a planta molhando só parte da área.
+          Em cada célula, a capacidade estimada é 2 vezes
+          a maior referência local de dose por área.
+          A água ainda armazenada reduz o espaço disponível.
+          Esse limite é uma hipótese do modelo.
+        end note
+        while (Há vaga e candidato com ganho suficiente?) is (sim)
+          :Avaliar posições e tempos em passos de 0,5 minuto\nAté 90 min por parada e 720 min no roteiro restante\nRespeitar a capacidade livre em TODAS as interseções;
+          :Escolher o maior benefício de reposição\nPonderar dose faltante e atraso\nPenalizar água não aproveitada e tempo de rega;
+          :Adicionar a parada e atualizar a água já prevista\nA próxima escolha considera todas as paradas escolhidas;
+        endwhile (não)
+        :Fazer até duas rodadas de revisão\nRetirar, reposicionar e ajustar o tempo de cada parada;
+      else (modo original)
+        :Usar o déficit por trecho do solo\nEm áreas compartilhadas, usar o maior déficit, sem somar metas\nTeto local = déficit restante + 50% da dose de referência\nDescontar do teto as paradas já confirmadas;
+        :Acrescentar tempo onde houver maior ganho\nPenalizar excesso e abertura de novas paradas\nAté 90 min por parada e 720 min no roteiro restante\nSem o máximo de pontos do modo alternativo;
+        :Fazer até três rodadas de trocas locais\nRever posições próximas e ajustar os tempos;
+      endif
+    }
+
+    partition "4. Conferência independente" {
+      :Somar a aplicação de TODAS as paradas na malha fina\nConferir o limite disponível em cada célula;
+      while (Alguma célula ultrapassa o limite?) is (sim)
+        :Na célula com maior excesso, encontrar a parada\nque mais contribui e reduzir seu tempo em 0,5 minuto\nAtualizar as interseções e remover paradas com tempo zero;
+      endwhile (não)
+      :Ordenar as paradas por proximidade sucessiva\nCalcular minutos, litros, cobertura e saldo que ainda falta;
+    }
+
+    if (É a data consultada?) then (sim)
+      break
+    else (dia anterior à consulta)
+      if («Não reguei» OU «Choveu»?) then (sim)
+        :Não acrescentar aspersão presumida neste dia\nA chuva já repôs o saldo, mesmo com as duas marcações;
+      else (não)
+        :Aplicar apenas o roteiro restante à simulação\nDia encerrado desde a ativação: rega presumida\nHoje em diante: hipótese usada na projeção futura;
+        note right
+          Não cria registros de regas realizadas.
+          Confirmadas já entraram antes: sem crédito duplo.
+          O saldo não atendido continua elegível no dia seguinte,
+          limitado a uma dose e ao número de pontos por dia.
+        end note
+      endif
+    endif
+  else (período de inicialização)
+    :Usar apenas a evolução diária e os registros existentes;
+  endif
+  :Avançar para o próximo dia;
+endwhile (não)
+
+partition "5. Roteiro mostrado ao usuário" {
+  :Exibir coordenadas e minutos de cada parada pendente\nManter as confirmadas no mapa e nos cards como realizadas;
+  :No modo por planta, comparar litros atribuídos com a dose pendente\nMostrar sobra acima de 100% e área molhada separadamente\nAs cores e os tempos do resumo descrevem o roteiro restante;
+  note right
+    Consultar não confirma uma rega.
+    Confirmar salva o registro e recalcula o saldo.
+    Desfazer remove o registro e recalcula.
+    Alterar chuva, raio, metas ou limite também recalcula.
+    A reconstrução presumida usa os parâmetros atuais,
+    mas regas confirmadas conservam seu perfil original.
+  end note
+}
+stop
+
+legend bottom
+  Busca aproximada: reduz falta de água, desperdício e intervenções,
+  mas não garante a melhor solução matemática possível.
+  Doses, áreas de raízes e capacidade do solo são estimativas do modelo.
+endlegend
+@enduml
