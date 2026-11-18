@@ -8,6 +8,7 @@ import sys
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from planner import build_plan
+from limited_planner import ALGORITHM_VERSION, PREVIOUS_ALGORITHM_VERSION
 from test_planner import sample
 import planner_api
 import server
@@ -113,12 +114,17 @@ class AssumedApiTests(unittest.TestCase):
                                (json.dumps({'assume_completed_from':str(past)}),))
                 server.initialize()
                 with server.connect() as db:
-                    self.assertEqual(planner_api.route_policy(db)['assume_completed_from'],str(past))
+                    self.assertEqual(planner_api.route_policy(db),
+                                     {'assume_completed_from':str(past),'complete_dose_from':str(today)})
                     m=sample();m['irrigation']['distribution']='uniform'
                     db.execute("UPDATE project_documents SET content=? WHERE key='map'",(json.dumps(m),))
                     def post(route,payload):return planner_api.post('/api/route/'+route,payload,db,server.number)
                     original=post('build',{'date':str(today),'mode':'nine'})
+                    self.assertEqual(original['algorithm'],ALGORITHM_VERSION)
                     self.assertTrue(original['assumed_days'])
+                    historical=post('build',{'date':str(past),'mode':'nine'})
+                    self.assertEqual(historical['algorithm'],PREVIOUS_ALGORITHM_VERSION)
+                    self.assertTrue(historical['assumed_completed'])
                     post('day-status',{'date':str(past),'flag':'no_water','enabled':True})
                     skipped=post('build',{'date':str(today),'mode':'nine'})
                     self.assertEqual(skipped['assumed_days'],[])

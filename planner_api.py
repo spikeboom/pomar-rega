@@ -132,9 +132,11 @@ def post(route, payload, db, number):
         efficiency=db.execute('SELECT rain_efficiency FROM settings').fetchone()[0]
         preferences=route_preferences(db)
         policy=route_policy(db)
+        complete_dose_from=policy.get('complete_dose_from')
         plan=build_plan(mapped,plants,overrides,events,records,efficiency,requested,skipped_dates=skipped_dates,
                         mode=payload.get('mode','uniform'),max_stops=preferences['max_stops'],
-                        assume_completed_from=date.fromisoformat(policy['assume_completed_from']) if policy['assume_completed_from'] else None)
+                        assume_completed_from=date.fromisoformat(policy['assume_completed_from']) if policy['assume_completed_from'] else None,
+                        complete_dose_from=date.fromisoformat(complete_dose_from) if complete_dose_from else None)
         plan['preferences']=preferences
         plan['policy']=policy
         plan['day_status']=day_status(db,requested.isoformat())

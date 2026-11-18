@@ -196,7 +196,8 @@ class Planner:
                 'coverage_cells':[{'x':checked.cells[k][0],'y':checked.cells[k][1], 'ratio':round(applied[k]/demand[k],2)} for k in target_cells]}
 
 
-def build_plan(map_data, plants, overrides, events, records, rain_efficiency, requested, today=None, skipped_dates=(), mode='uniform', max_stops=None, assume_completed_from=None):
+def build_plan(map_data, plants, overrides, events, records, rain_efficiency, requested, today=None,
+               skipped_dates=(), mode='uniform', max_stops=None, assume_completed_from=None, complete_dose_from=None):
     today=today or date.today()
     if requested < date(2000,1,1) or requested > today+timedelta(days=60):
         raise ValueError('Escolha uma data desde 2000 até os próximos 60 dias.')
@@ -205,7 +206,7 @@ def build_plan(map_data, plants, overrides, events, records, rain_efficiency, re
     if mode=='nine':
         from limited_planner import build_limited, DEFAULT_MAX_STOPS
         return build_limited(map_data,plants,overrides,events,records,rain_efficiency,requested,today,set(skipped_dates),
-                             DEFAULT_MAX_STOPS if max_stops is None else max_stops,assume_completed_from)
+                             DEFAULT_MAX_STOPS if max_stops is None else max_stops,assume_completed_from,complete_dose_from)
     skipped_dates=set(skipped_dates)
     targets=targets_for(map_data, plants, overrides)
     model=Planner(map_data,targets)

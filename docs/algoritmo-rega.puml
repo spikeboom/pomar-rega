@@ -1,5 +1,5 @@
 @startuml
-' Um único diagrama do comportamento implementado, revisto em 10/11/2026.
+' Um único diagrama do comportamento implementado, revisto em 18/11/2026.
 ' Fontes: planner.py, limited_planner.py, spatial_optimizer.py,
 ' planner_api.py, day_corrections.py e static/route.js.
 ' O exemplo é uma fotografia do cálculo em 10/11/2026, não uma prescrição.
@@ -33,7 +33,7 @@ partition "1 · Entradas e representação do quintal" {
   note right
     <b>São hipóteses editáveis de planejamento.</b>
     D/I é a reposição diária estimada.
-    I não é uma espera obrigatória após cada rega.
+    Com a dose completa, I orienta o próximo ciclo.
     A é uma área circular estimada de raízes:
     não é o tamanho do ícone da árvore no mapa.
     Sem vazão informada: 10 L/min. N padrão: 9.
@@ -86,13 +86,13 @@ while (Há dia a processar até a data consultada?) is (sim)
   if (Dia alcançou o início do planejamento?) then (sim)
     partition "3 · Seleção conjunta de posições e minutos" {
       if (Modo por planta com limite de pontos?) then (sim)
-        :Ativar plantas quando B chega a 90% de D\nManter uma pendência ativa até B cair a 3% de D ou menos\nPriorizar também quem espera há mais dias;
+        :Ativar plantas quando B chega à dose D\nManter uma pendência ativa até B cair a 3% de D ou menos\nAo concluir, zerar o saldo e iniciar novo ciclo;
         note right
           <b>Uma rega parcial não reinicia o intervalo.</b>
           A árvore pode continuar elegível amanhã,
-          mesmo com B abaixo do limiar inicial de 90%.
-          Após quitar a pendência, volta a esperar
-          o saldo alcançar o limiar de ativação.
+          mesmo com B abaixo da dose do ciclo.
+          Dias anteriores à ativação usam o cálculo
+          anterior, com limiar de 90% e saldo residual.
         end note
         :Vagas = máximo(0, N − confirmadas do dia)\nContar confirmações de ambos os modos\nExcluir posições já confirmadas nesse dia;
         :Calcular capacidade livre no solo\nTeto por célula = 2 × maior referência local D/A\nDescontar o armazenamento ainda presente;
@@ -105,7 +105,7 @@ while (Há dia a processar até a data consultada?) is (sim)
         end note
         while (Há vaga, planta pendente e ganho suficiente?) is (sim)
           :Avaliar candidatos e tempos em passos de 0,5 min\nRespeitar o espaço livre em TODAS as interseções\nMáximos: 90 min/parada e 720 min no roteiro restante;
-          :Escolher o maior benefício de reposição\nPonderar falta relativa e tempo de espera\nPenalizar água não aproveitada e duração\nAtualizar a aplicação acumulada do roteiro;
+          :Escolher o maior benefício de reposição\nFavorecer doses completas e pendências antigas\nPenalizar água não aproveitada e duração\nAtualizar a aplicação acumulada do roteiro;
         endwhile (não)
         :Revisar até duas vezes as paradas escolhidas\nRetirar, reposicionar e ajustar os tempos;
       else (modo original por trecho)
@@ -125,6 +125,7 @@ while (Há dia a processar até a data consultada?) is (sim)
       while (Alguma célula ultrapassa o limite?) is (sim)
         :Reduzir em 0,5 min a parada que mais contribui\nna célula de maior excesso; atualizar as interseções\nRemover paradas que chegam a zero;
       endwhile (não)
+      :No novo cálculo por planta, comparar duas buscas na malha fina\nPreferir o roteiro com mais doses concluídas;
       :Ordenar por proximidade sucessiva\nCalcular minutos, litros, área molhada e saldo restante;
     }
 
@@ -156,7 +157,7 @@ partition "6 · Saída: execução, dose e solo são informações diferentes" {
   :Exibir mapa e ordem das paradas\nPara cada ponto restante: coordenadas e minutos\nManter os pontos confirmados como «Rega realizada»\nMostrar quantidade de confirmadas e vagas disponíveis;
   #FFF0D1:Paradas concluídas não garantem doses completas\nZero vagas pode coexistir com saldo pendente\nO relatório e as cores descrevem o roteiro RESTANTE;
   note right
-    <b>Exemplo do abacateiro · cálculo em 10/11/2026</b>
+    <b>Exemplo histórico do abacateiro · 10/11/2026</b>
     Referência cadastrada: 250 L em 4 dias.
     Taxa estimada: 250/4 = 62,5 L/dia.
     Hoje, crédito das confirmações: ≈ 139,4 L.

@@ -5,9 +5,9 @@ Aplicação local em português: HTML, CSS, JavaScript, Python 3 e SQLite (SQL d
 O funcionamento do calendário do aspersor está em um único diagrama:
 [PNG](docs/algoritmo-rega.png) e [fonte PlantUML](docs/algoritmo-rega.puml).
 Ele distingue execução das paradas, dose atendida e saldo que segue para o próximo
-dia, com o exemplo do abacateiro calculado em 10/11/2026. O intervalo cadastrado
-define uma taxa diária estimada; uma rega parcial não inicia uma espera obrigatória
-de vários dias.
+dia, com um exemplo histórico do abacateiro calculado em 10/11/2026. No modo
+alternativo, o roteiro prioriza completar a dose da árvore no mesmo dia. Uma
+rega parcial continua como pendência e uma dose concluída inicia um novo ciclo.
 
 ## Modo alternativo: limite de pontos por dia
 
@@ -65,11 +65,18 @@ banco e do backup SQL, com os conteúdos antes/depois e a data do desfazer. A cr
 da tabela é automática em bancos existentes, sem modificar os registros de rega.
 Roteiros calculados antes de uma alteração precisam ser recalculados.
 
-O modo alternativo (`limited_planner.py`, algoritmo `plant-v3-assumed`) acompanha um
-saldo de litros por planta, limitado a um ciclo. Uma dose incompleta continua
-elegível nos dias seguintes, mesmo abaixo do limiar inicial de 90%; pendências mais
-antigas ganham prioridade. O saldo cresce pela demanda diária. Regas confirmadas
-entram imediatamente; desde a ativação da regra automática, roteiros de dias já
+O modo alternativo (`limited_planner.py`, algoritmo `plant-v4-complete-dose`) acompanha
+um saldo por árvore limitado a uma dose. Uma nova rega entra no roteiro quando o
+saldo acumula a dose cadastrada. A busca favorece completar a dose no mesmo dia,
+contando a água já aplicada, e dá mais peso às pendências antigas. Um saldo de até
+3% da dose é tolerado para iniciar o próximo ciclo. Uma pendência maior continua
+elegível nos próximos dias se o limite de paradas ou a capacidade local do solo
+impedir a reposição. Chuva medida e água recebida de paradas para vizinhas podem
+adiar a próxima rega. Cada árvore tem dose e intervalo editáveis.
+
+A data de ativação dessa regra fica em `route_policy.complete_dose_from`. Os dias
+anteriores são reconstruídos com o cálculo anterior (limiar inicial de 90%). Regas
+confirmadas entram imediatamente no saldo. Desde a ativação da regra automática, roteiros de dias já
 encerrados também são considerados realizados, exceto quando marcados “Não reguei”.
 “Choveu” repõe todos os ciclos e impede somar um aspersor presumido naquele dia.
 Se ambas as marcações existirem, a chuva continua valendo. Chuva medida usa sua

@@ -90,6 +90,46 @@ class LimitedPlannerTests(unittest.TestCase):
         model.full_rain()
         self.assertEqual(model.due_ids(),set())
 
+    def test_limited_route_prioritizes_at_least_one_complete_dose(self):
+        m=self.m
+        m.update(width=7,height=5)
+        m['irrigation']['radius']=1.2
+        m['items'][0]['x']=1.5
+        m['items'].append(dict(m['items'][0],id='c1',treeNo=2,x=3.))
+        overrides={tid:{'volume_l':50,'area_m2':5,'interval_days':4} for tid in ('c0','c1')}
+
+        def build(day, cutoff):
+            return build_plan(m,[],overrides,[],[],.8,day,self.today,mode='nine',max_stops=2,
+                              complete_dose_from=cutoff)
+
+        old=build(self.today,self.today+timedelta(days=1))
+        new=build(self.today,self.today)
+        self.assertTrue(all(0<r['coverage']<97 for r in old['reports']))
+        self.assertTrue(any(r['coverage']>=97 for r in new['reports']))
+        self.assertTrue(any(0<r['coverage']<97 for r in new['reports']))
+        tomorrow=build(self.today+timedelta(days=1),self.today)
+        for first, next_day in zip(new['reports'],tomorrow['reports']):
+            self.assertEqual(next_day['due'],first['coverage']<97)
+
+    def test_completed_dose_starts_a_full_interval_after_partial_application(self):
+        for interval in (4, 60):
+            with self.subTest(interval=interval):
+                targets=targets_for(self.m,[],{'c0':{'volume_l':100,'interval_days':interval}})
+                model=PlantPlanner(self.m,targets,candidates=False)
+                model.balance['c0']=20.
+                model.settle()
+                self.assertIn('c0',model.due_ids())
+                model.advance()
+                self.assertIn('c0',model.due_ids())
+                model.balance['c0']=2.
+                model.settle()
+                for _ in range(interval-1):
+                    model.advance()
+                    self.assertNotIn('c0',model.due_ids())
+                model.advance()
+                self.assertIn('c0',model.due_ids())
+                self.assertAlmostEqual(model.balance['c0'],100.)
+
     def test_nine_stop_limit_and_unserved_plants_receive_next_day(self):
         m=orchard()
         first=self.build(m)

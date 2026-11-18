@@ -8,10 +8,12 @@ import math
 from planner import Planner, targets_for, density
 from spatial_optimizer import verify_and_trim
 
-ALGORITHM_VERSION = 'plant-v3-assumed'
+ALGORITHM_VERSION = 'plant-v4-complete-dose'
+PREVIOUS_ALGORITHM_VERSION = 'plant-v3-assumed'
 DEFAULT_MAX_STOPS = 9
 MAX_STOP_LIMIT = 50
 CONCENTRATION = 2.0
+DOSE_TOLERANCE = .03
 
 
 def validate_max_stops(value):
@@ -54,6 +56,7 @@ class PlantPlanner(Planner):
         self.balance = {t['id']:t['volume_l'] for t in self.enabled}
         self.pending = set(self.balance)
         self.age = {tid:0 for tid in self.balance}
+        self.prioritize_completion = True
         self.owners = [[] for _ in self.cells]
         self.capacity = [float('inf')]*len(self.cells)
         self.drain = [0.]*len(self.cells)
@@ -81,17 +84,19 @@ class PlantPlanner(Planner):
 
     def settle(self):
         for tid in self.pending.copy():
-            if self.balance[tid] <= .03*self.by_id[tid]['volume_l']:
+            if self.balance[tid] <= DOSE_TOLERANCE*self.by_id[tid]['volume_l']:
                 self.pending.discard(tid)
                 self.age[tid] = 0
+                if self.prioritize_completion:
+                    # Quita a tolerância do ciclo sem alterar a água armazenada no solo.
+                    self.balance[tid] = 0.
 
     def advance(self):
         for t in self.enabled:
             tid = t['id']
             self.balance[tid] = min(t['volume_l'],self.balance[tid]+t['volume_l']/t['interval_days'])
-            if self.balance[tid]>=.9*t['volume_l']:self.pending.add(tid)
-            if tid in self.pending:
-                self.age[tid] += 1
+        for tid in self.due_ids():
+            self.age[tid] += 1
         self.stored = [max(0.,v-d) for v,d in zip(self.stored,self.drain)]
         self.refresh_headroom()
 
@@ -135,14 +140,17 @@ class PlantPlanner(Planner):
         self.settle()
 
     def due_ids(self):
-        self.pending.update(t['id'] for t in self.enabled if self.balance[t['id']]>=.9*t['volume_l'])
+        fraction = 1. if self.prioritize_completion else .9
+        tolerance = 1e-9 if self.prioritize_completion else 0.
+        self.pending.update(t['id'] for t in self.enabled
+                            if self.balance[t['id']] >= fraction*t['volume_l']-tolerance)
         return set(self.pending)
 
-    def choose(self, limit, excluded):
-        due=self.due_ids()
+    def choose(self, limit, excluded, balance, age, due, prefer_completion):
         if limit<=0 or not due:return []
-        demand={tid:self.balance[tid] if tid in due else 0. for tid in self.balance}
-        weight={tid:1.+.1*min(self.age[tid],20) for tid in demand}
+        demand={tid:balance[tid] if tid in due else 0. for tid in balance}
+        weight={tid:1.+.1*min(age[tid],20) for tid in demand}
+        volume={tid:t['volume_l'] for tid,t in self.by_id.items()}
         times={}; applied=[0.]*len(self.cells); credits={tid:0. for tid in demand}
         # Cache de contribuição uniforme; todo tempo continua limitado pelo solo.
         def apply(j, minutes):
@@ -164,7 +172,16 @@ class PlantPlanner(Planner):
                         remaining=max(0.,demand[tid]-credits[tid])
                         gain=min(remaining,rate*minutes)
                         useful+=gain
-                        benefit+=weight[tid]*(gain+.5*(2*remaining*gain-gain*gain)/self.by_id[tid]['volume_l'])
+                        if prefer_completion:
+                            # A reposição ganha valor à medida que se aproxima da dose completa.
+                            progress = 1.-(remaining-gain/2)/volume[tid]
+                            value = gain*(1.+progress)
+                            tolerance = DOSE_TOLERANCE*volume[tid]
+                            if remaining > tolerance >= remaining-gain:
+                                value += .25*volume[tid]
+                        else:
+                            value = gain+.5*(2*remaining*gain-gain*gain)/volume[tid]
+                        benefit+=weight[tid]*value
                     # Custos evitam alongar uma parada só para desperdiçar água.
                     score=benefit-.35*max(0.,self.flow*minutes-useful)-.2*minutes
                     if score>best_gain:
@@ -190,18 +207,37 @@ class PlantPlanner(Planner):
 
     def solve_limited(self, validator, completed, max_stops=DEFAULT_MAX_STOPS):
         max_stops=validate_max_stops(max_stops)
-        due=self.due_ids();validator.due_ids()
+        reference = validator if self.prioritize_completion else self
+        due=reference.due_ids()
         remaining_stops=max(0,max_stops-len(completed))
         excluded={(r['point']['x'],r['point']['y']) for r in completed}
-        points=self.choose(remaining_stops,excluded)
-        points,applied,trimmed=verify_and_trim(validator,points)
+        def evaluate(prefer_completion):
+            points=self.choose(remaining_stops,excluded,reference.balance,reference.age,due,prefer_completion)
+            points,applied,trimmed=verify_and_trim(validator,points)
+            received=dict.fromkeys(validator.balance,0.)
+            for k,depth in enumerate(applied):
+                for tid,share in validator.shares[k]:received[tid]+=depth*validator.step**2*share
+            return points,applied,trimmed,received
+
+        result=evaluate(self.prioritize_completion)
+        if self.prioritize_completion and due and remaining_stops:
+            def quality(result):
+                points,_,_,received=result
+                useful={tid:min(balance,received[tid]) for tid,balance in validator.balance.items() if tid in due}
+                doses=sum(validator.balance[tid]-useful[tid] <= DOSE_TOLERANCE*self.by_id[tid]['volume_l']
+                          for tid in due)
+                minutes=sum(point['minutes'] for point in points)
+                waste=max(0.,self.flow*minutes-sum(useful.values()))
+                weighted=sum(liters*(1.+.1*min(reference.age[tid],20)) for tid,liters in useful.items())
+                return doses, weighted-.35*waste-.2*minutes
+
+            # A malha fina decide entre as duas buscas, priorizando doses concluídas.
+            result=max(result,evaluate(False),key=quality)
+        points,applied,trimmed,received=result
         ordered=[];x,y=self.map['width']/2,self.map['height']
         while points:
             nearest=min(points,key=lambda p:(p['x']-x)**2+(p['y']-y)**2)
             points.remove(nearest);ordered.append(nearest);x,y=nearest['x'],nearest['y']
-        received={tid:0. for tid in validator.balance}
-        for k,depth in enumerate(applied):
-            for tid,share in validator.shares[k]:received[tid]+=depth*validator.step**2*share
         reports=[];wanted=useful=0.
         for t in validator.enabled:
             tid=t['id']; indices=validator.indices[tid]; need=validator.balance[tid]
@@ -213,7 +249,7 @@ class PlantPlanner(Planner):
                             'required_l':round(need,1),'remaining_l':round(remaining,1),
                             'coverage':round(100*credit/need,1) if need>.001 else 100.,
                             'wet_area_percent':round(100*sum(applied[k]>.01 for k in indices)/len(indices),1) if indices else 0.,
-                            'waiting_days':self.age[tid],
+                            'waiting_days':reference.age[tid],
                             **dose_indicator(need,received[tid])})
         minutes=sum(p['minutes'] for p in ordered)
         return {'points':ordered,'minutes':minutes,'liters':round(minutes*self.flow,1),
@@ -222,7 +258,8 @@ class PlantPlanner(Planner):
                 'pending_l':round(wanted-useful,1),'required_l':round(wanted,1),
                 'reports':reports,'due_count':len(due),'empty_areas':[t.get('treeNo') for t in self.enabled if not validator.indices[t['id']]],
                 'cell_size':self.step,'validation_cell_size':validator.step,'config':self.config,
-                'algorithm':ALGORITHM_VERSION,'mode':'nine','max_stops':max_stops,
+                'algorithm':ALGORITHM_VERSION if self.prioritize_completion else PREVIOUS_ALGORITHM_VERSION,
+                'mode':'nine','max_stops':max_stops,
                 'remaining_stops':remaining_stops,'completed_stops':len(completed),'concentration_limit':CONCENTRATION,
                 'peak_cycle_ratio':round(max((applied[k]/v for k,v in enumerate(validator.cycle_depth) if v>0),default=0),3),
                 'trimmed_minutes':trimmed,'area_satisfied_percent':0.,
@@ -232,7 +269,8 @@ class PlantPlanner(Planner):
                                   for k,(x,y) in enumerate(validator.cells) if validator.cycle_depth[k]>0 and applied[k]>.01]}
 
 
-def build_limited(mapped,plants,overrides,events,records,efficiency,requested,today,skipped_dates,max_stops=DEFAULT_MAX_STOPS,assume_completed_from=None):
+def build_limited(mapped,plants,overrides,events,records,efficiency,requested,today,skipped_dates,
+                  max_stops=DEFAULT_MAX_STOPS,assume_completed_from=None,complete_dose_from=None):
     max_stops=validate_max_stops(max_stops)
     if mapped['irrigation'].get('distribution')!='uniform':
         raise ValueError('O modo com limite de pontos requer distribuição uniforme do aspersor.')
@@ -252,6 +290,8 @@ def build_limited(mapped,plants,overrides,events,records,efficiency,requested,to
     while day<=requested:
         key=day.isoformat()
         rain_full=False
+        for m in models:
+            m.prioritize_completion = complete_dose_from is None or day>=complete_dose_from
         if day>first:
             for m in models:m.advance()
         for e in by_day.get(key,[]):

@@ -45,8 +45,14 @@ def initialize():
         db.executescript((ROOT / 'schema.sql').read_text())
         seed = validate_map(json.loads((ROOT / 'data' / 'mapa-inicial.json').read_text()))
         db.execute('INSERT OR IGNORE INTO project_documents(key, content) VALUES(?,?)', ('map', json.dumps(seed, ensure_ascii=False)))
+        today = date.today().isoformat()
         db.execute('INSERT OR IGNORE INTO project_documents(key, content) VALUES(?,?)',
-                   ('route_policy',json.dumps({'assume_completed_from':date.today().isoformat()})))
+                   ('route_policy',json.dumps({'assume_completed_from':today,'complete_dose_from':today})))
+        policy = planner_api.route_policy(db)
+        if 'complete_dose_from' not in policy:
+            policy['complete_dose_from'] = today
+            db.execute("UPDATE project_documents SET content=?,revision=revision+1 WHERE key='route_policy'",
+                       (json.dumps(policy),))
         existing_map=db.execute("SELECT content FROM project_documents WHERE key='map'").fetchone()
         previous=json.loads(existing_map['content'])
         normalized=validate_map(json.loads(existing_map['content']))
