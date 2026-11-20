@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mapa do roteiro · Pomar</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body id="route-map-only">
+  <p id="route-map-status" role="status">Calculando o roteiro de hoje…</p>
+  <svg id="route-map" role="group" aria-label="Mapa de árvores e paradas de aspersão de hoje" style="display:none"></svg>
+  <noscript>Ative o JavaScript do navegador para ver o mapa.</noscript>
+  <script src="/route-map.js"></script>
+  <script>
+  (function () {
+    'use strict';
+    var status = document.getElementById('route-map-status');
+    var svg = document.getElementById('route-map');
+    var renderer = window.PomarRouteMap;
+    if (!renderer) {
+      status.textContent = 'O mapa não carregou. Atualize a página para tentar de novo.';
+      return;
+    }
+
+    function twoDigits(value) { return value < 10 ? '0' + value : String(value); }
+    function uniformColor(cell) {
+      var ratio = cell.ratio;
+      if (ratio < .3) return '#d98b75';
+      if (ratio < .6) return '#e3bd72';
+      if (ratio < .9) return '#c7d38c';
+      if (ratio <= 1.1) return '#7bb287';
+      if (ratio <= 1.5) return '#82b8d5';
+      return '#aa8dbb';
+    }
+
+    var day = new Date();
+    var date = day.getFullYear() + '-' + twoDigits(day.getMonth() + 1) + '-' + twoDigits(day.getDate());
+    var mode = 'nine';
+    try {
+      if (window.localStorage.getItem('pomar-route-mode') === 'uniform') mode = 'uniform';
+    } catch (error) { /* Some browsers block access to local storage. */ }
+
+    var request = new XMLHttpRequest();
+    request.open('POST', '/api/route/build', true);
+    request.setRequestHeader('Content-Type', 'application/json');
+    request.timeout = 90000;
+    function networkError() { status.textContent = 'O cálculo não respondeu. Atualize a página para tentar de novo.'; }
+    request.onerror = networkError;
+    request.ontimeout = networkError;
+    request.onload = function () {
+      try {
+        var plan = JSON.parse(request.responseText);
+        if (request.status !== 200) throw new Error(plan.error || 'Falha ao calcular o roteiro.');
+        var selectedTree;
+        function selectTree(report) {
+          selectedTree = report.id;
+          var markers = svg.querySelectorAll('[data-plant]');
+          for (var i = 0; i < markers.length; i++) {
+            markers[i].setAttribute('aria-pressed', String(markers[i].getAttribute('data-plant') === selectedTree));
+          }
+          var areas = svg.querySelectorAll('[data-tree-area]');
+          for (var j = 0; j < areas.length; j++) {
+            areas[j].setAttribute('class', areas[j].getAttribute('data-tree-area') === selectedTree ? 'selected-tree-area' : '');
+          }
+        }
+        function showMap(key, keyboard) {
+          renderer.draw(svg, plan, {
+            mapOnly: true, selectedStop: key, focusStop: keyboard,
+            coverageColor: plan.mode === 'nine' ? null : uniformColor,
+            selectStop: showMap, selectTree: selectTree
+          });
+        }
+        showMap();
+        svg.style.display = 'block';
+        status.style.display = 'none';
+      } catch (error) {
+        status.textContent = 'Não foi possível abrir o mapa. ' + error.message;
+      }
+    };
+    request.send(JSON.stringify({date: date, mode: mode}));
+  })();
+  </script>
+</body>
+</html>

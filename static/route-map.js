@@ -115,7 +115,8 @@
       var report = reports[tree.id];
       var treeLabel = String(tree.treeNo || '');
       if (!report) {
-        add('circle', {cx: tree.x, cy: tree.y, r: .13, fill: '#507c3d'});
+        var marker = add('circle', {cx: tree.x, cy: tree.y, r: .13, fill: '#507c3d'});
+        if (options.mapOnly) add('title', {}, tree.name, marker);
         label(tree.x, tree.y + .28, treeLabel, .19, '#305927');
         return;
       }
@@ -124,6 +125,7 @@
         'data-plant': tree.id, tabindex: 0, role: 'button', 'aria-label': description,
         'aria-pressed': 'false', style: 'cursor:pointer;outline:none'
       });
+      if (options.mapOnly) add('title', {}, description, group);
       add('circle', {
         cx: tree.x, cy: tree.y, r: .22, fill: '#fffefa', 'stroke-width': .095,
         stroke: options.coverageColor ? '#507c3d' : doseColors[report.dose_status] || doseColors.no_need
@@ -144,10 +146,21 @@
         fill: selected ? '#e18c32' : stop.record ? '#527644' : '#267da5',
         tabindex: 0, role: 'button', 'aria-label': description, style: 'cursor:pointer;outline:none'
       });
+      if (options.mapOnly) dot.setAttribute('aria-pressed', String(selected));
+      if (selected && options.focusStop && dot.focus) dot.focus();
       activate(dot, function (keyboard) { options.selectStop(stop.key, keyboard); });
       label(point.x, point.y + .065, stop.label, .16, 'white');
     });
 
+    if (options.mapOnly && activeStop) {
+      var point = activeStop.point;
+      add('text', {
+        id: 'route-map-watering-time', x: Math.max(.35, Math.min(width - .35, point.x)),
+        y: Math.max(-.23, point.y - .43), 'text-anchor': 'middle', 'font-size': .36,
+        'font-weight': 700, fill: '#263b2f', stroke: '#fffefa', 'stroke-width': .09,
+        'paint-order': 'stroke', 'pointer-events': 'none'
+      }, format(point.minutes) + ' min');
+    }
   }
 
   window.PomarRouteMap = {draw: draw, stops: stops, doseColors: doseColors, describeTree: describeTree};
