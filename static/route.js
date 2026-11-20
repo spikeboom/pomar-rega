@@ -1,6 +1,7 @@
 'use strict';
 (() => {
  const el=id=>document.getElementById(id), escape=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ const {draw:drawMap, stops:mapStops, doseColors, describeTree:doseText}=window.PomarRouteMap;
  const nf=n=>Number(n).toLocaleString('pt-BR',{maximumFractionDigits:2});
  const coverageBands=[
   {limit:.3,color:'#d98b75',range:'<30%',label:'Reposição baixa'},
@@ -19,21 +20,20 @@
  ];
  // A dose avança em matiz e escurece: amarelo → verdes → azul.
  const doseStyles={
-  low:{color:'#dccb78',label:'Dose baixa'},
-  partial_low:{color:'#b4bc66',label:'Dose parcial'},
-  partial_high:{color:'#7aa568',label:'Dose parcial'},
-  near:{color:'#3d8e83',label:'Próxima da dose prevista'},
-  met:{color:'#3d8e83',label:'Dose prevista atendida'},
-  excess:{color:'#4b6c9f',label:'Acima da dose prevista'},
-  no_need:{color:'#bfc3c5',label:'Sem dose pendente'}
+  low:{color:doseColors.low,label:'Dose baixa'},
+  partial_low:{color:doseColors.partial_low,label:'Dose parcial'},
+  partial_high:{color:doseColors.partial_high,label:'Dose parcial'},
+  near:{color:doseColors.near,label:'Próxima da dose prevista'},
+  met:{color:doseColors.met,label:'Dose prevista atendida'},
+  excess:{color:doseColors.excess,label:'Acima da dose prevista'},
+  no_need:{color:doseColors.no_need,label:'Sem dose pendente'}
  };
  const doseLegend=[['low','<30%'],['partial_low','30–59%'],['partial_high','60–89%'],['near','90–100%'],['excess','>100% · acima'],['no_need','Sem pendência']];
  let mapLayer='plants',selectedPoint=null,selectedPlant=null;
  const soilView=()=>plan?.mode!=='nine'||mapLayer==='soil';
  const coverageScale=()=>plan?.mode==='nine'?partialCoverageBands:coverageBands;
  const doseStyle=r=>doseStyles[r.dose_status]||doseStyles.no_need;
- const doseText=r=>`${r.number} · ${r.name}: ${nf(r.applied_l)} L atribuídos / ${nf(r.required_l)} L pendentes${r.dose_percent==null?'':` (${nf(r.dose_percent)}%)`}. ${r.excess_l>0?`${nf(r.excess_l)} L acima da dose prevista.`:r.remaining_l>0?`Faltam ${nf(r.remaining_l)} L.`:'Sem dose pendente.'} Área molhada: ${nf(r.wet_area_percent)}%.`;
- function showPlant(r){const readout=el('route-dose-readout');readout.textContent=doseText(r);readout.style.setProperty('--dose-color',doseStyle(r).color)}
+ function showPlant(r){const readout=el('route-dose-readout');if(!readout)return;readout.textContent=doseText(r);readout.style.setProperty('--dose-color',doseStyle(r).color)}
  function updatePlantSelection(){
   for(const marker of el('route-map').querySelectorAll('[data-plant]'))marker.setAttribute('aria-pressed',String(marker.dataset.plant===selectedPlant));
   for(const area of el('route-map').querySelectorAll('[data-tree-area]'))area.classList.toggle('selected-tree-area',area.dataset.treeArea===selectedPlant);
@@ -66,7 +66,10 @@
 
  const today=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
  const request=async(path,data)=>{const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});const v=await r.json();if(!r.ok)throw Error(v.error||'Falha ao calcular.');return v};
- try{el('route-mode').value=localStorage.getItem('pomar-route-mode')==='uniform'?'uniform':'nine'}catch{el('route-mode').value='nine'}
+ function savedMode(){
+  try{return localStorage.getItem('pomar-route-mode')==='uniform'?'uniform':'nine'}catch{return 'nine'}
+ }
+ el('route-mode').value=savedMode();
  syncLimitControl();
  el('route-date').value=today();el('route-date').min='2000-01-01';const end=new Date();end.setDate(end.getDate()+60);el('route-date').max=`${end.getFullYear()}-${String(end.getMonth()+1).padStart(2,'0')}-${String(end.getDate()).padStart(2,'0')}`;
  async function build(){if(busy)return;busy=true;const seq=++sequence;setControlsBusy(true);el('route-day-status').querySelectorAll('input').forEach(i=>i.disabled=true);el('route-error').textContent='Calculando cobertura e interseções…';try{const value=await request('/api/route/build',{date:el('route-date').value,mode:el('route-mode').value});if(seq!==sequence)return;plan=value;savedStopLimit=value.preferences?.max_stops??value.max_stops??9;savedRadius=value.config.radius;el('route-radius').value=Number((savedRadius*100).toFixed(6));el('route-radius-status').textContent='Salvo no projeto';savedFlow=value.config.flow??null;el('route-flow').value=Number(value.flow.toFixed(2));el('route-flow-status').textContent=savedFlow==null?'Padrão provisório: 10':'Salvo no projeto';preferencesReady=true;syncLimitControl();el('route-limit-status').textContent=savedStopLimit===9?'Padrão: 9 · salvo':'Salvo no projeto';render();el('route-error').textContent=''}catch(e){el('route-error').textContent=e.message}finally{busy=false;setControlsBusy(false);if(plan)renderDayStatus()}}
@@ -187,12 +190,7 @@
   finally{busy=false;setControlsBusy(false);renderDayStatus()}
  };
  // Chaves distintas permitem uma rega confirmada e outra pendente na mesma posição.
- function displayedStops(){
-  return [
-   ...(plan.completed||[]).map((record,i)=>({key:`done-${record.record_id}`,point:record.point,record,radius:record.config.radius,label:`✓${i+1}`})),
-   ...plan.points.map((point,i)=>({key:point.id,point,record:null,radius:plan.config.radius,label:`P${i+1}`}))
-  ];
- }
+ const displayedStops=()=>mapStops(plan);
  function renderStops(readOnly){
   return displayedStops().map(({key,point:pt,record,label,radius})=>`<article class="route-step${record?' completed':''}" data-step="${escape(key)}"${record?` data-record="${record.record_id}"`:''}>
    <button class="button light" data-highlight="${escape(key)}">${label} · ${escape(pt.id)}</button><strong>${nf(pt.minutes)} min</strong>
@@ -208,7 +206,7 @@
   el('route-result').innerHTML=`<div class="route-metrics"><span><b>${p.points.length}</b> paradas${p.assumed_completed?' presumidas':p.historical||d.no_water?' de referência':completed.length?' pendentes':''}</span>${completed.length?`<span><b>${completed.length}</b> realizadas</span>`:''}<span><b>${nf(p.minutes)}</b> min${completed.length?' restantes':''}</span><span><b>${nf(p.liters)}</b> L estimados${completed.length?' restantes':''}</span><span><b>${nf(100-p.unmet_percent)}%</b> ${partialArea?'da dose das plantas atendida':'da meta reposta'}</span><span><b>${nf(p.flow)}</b> L/min</span></div>
   ${partialArea?`<p class="route-mode-note"><strong>Até ${p.max_stops} paradas por dia</strong> · ${p.completed_stops} confirmadas · ${p.remaining_stops} disponíveis. ${p.assumed_completed?'Considerando este roteiro realizado, restam':'Se cumprir este roteiro, restarão'} ${nf(p.pending_l)} L da dose prevista. <a href="#route-plant-doses">Ver dose por planta ↓</a><br>A dose pode ser distribuída em parte do círculo. A cor de cada árvore compara os litros atribuídos com sua dose pendente; a aplicação no solo tem uma visualização separada.${excessReports.length?`<br><span class="route-dose-excess">${excessReports.length} planta(s) com água acima da dose pendente: ${nf(excessReports.reduce((sum,r)=>sum+r.excess_l,0))} L de sobra estimada no roteiro.</span>`:''}</p>`:''}
   <p class="route-status ${!d.rain_full&&(p.unmet_percent>3.1||p.empty_areas.length)?'partial':''}">${d.rain_full?'Chuva considerada rega completa, sem atribuir milímetros.':p.assumed_completed?'Roteiro considerado realizado ao encerrar o dia. Marque “Não reguei” se não aconteceu.':partialArea&&p.remaining_stops===0?`Limite de ${p.max_stops} paradas atingido neste dia. A pendência segue para os próximos dias.`:d.no_water?'Dia marcado sem rega manual. O roteiro abaixo é uma referência; o saldo pendente segue para os próximos dias.':p.unmet_percent>3.1||p.empty_areas.length?`Plano parcial: faltam ${nf(p.unmet_percent)}% ${partialArea?'da dose estimada das plantas':'da meta'}. ${p.historical?'Saldo reconstruído após os registros desse dia.':partialArea?'O saldo não atendido continua na projeção dos próximos dias.':'Consulte os percentuais no mapa e revise as áreas/metas antes de executar.'}`:'Roteiro dentro das metas do modelo.'} · ${p.historical?'Consulta do passado · simulação com mapa e metas atuais':p.forecast?'Projeção futura':'Hoje'} · Limite do aspersor: ${nf(p.config.radius*100)} cm.</p>
-  <div class="route-layout"><section class="panel route-map-panel"><div class="route-map-heading"><h2>Pontos do dia</h2><button id="focus-route-map" class="button light">Expandir mapa</button></div>${partialArea?'<div id="route-map-layers" class="route-map-layers" role="group" aria-label="Visualização do mapa"><button type="button" data-layer="plants" aria-pressed="true">Dose por planta</button><button type="button" data-layer="soil" aria-pressed="false">Aplicação no solo</button></div>':''}<p class="route-legend-title" id="route-coverage-caption"></p><div class="route-legend" id="route-map-legend"></div><div id="route-dose-readout" class="route-dose-readout" aria-live="polite"></div><svg id="route-map" role="group" aria-label="Mapa interativo de árvores e paradas de aspersão" aria-describedby="route-coverage-caption route-dose-readout" viewBox="-0.6 -0.6 ${p.map.width+1.2} ${p.map.height+1.2}" style="width:100%;max-height:1000px"></svg><p id="route-point-detail" class="notice">Clique num ponto para localizar sua parada. X: da esquerda · Y: do fundo.</p></section>
+  <div class="route-layout"><section class="panel route-map-panel"><div class="route-map-heading"><h2>Pontos do dia</h2><button id="focus-route-map" class="button light">Expandir mapa</button></div>${partialArea?'<div id="route-map-layers" class="route-map-layers" role="group" aria-label="Visualização do mapa"><button type="button" data-layer="plants" aria-pressed="true">Dose por planta</button><button type="button" data-layer="soil" aria-pressed="false">Aplicação no solo</button></div>':''}<p class="route-legend-title" id="route-coverage-caption"></p><div class="route-legend" id="route-map-legend"></div><div id="route-dose-readout" class="route-dose-readout" aria-live="polite"></div><svg id="route-map" role="group" aria-label="Mapa interativo de árvores e paradas de aspersão" aria-describedby="route-coverage-caption route-dose-readout" style="width:100%;max-height:1000px"></svg><p id="route-point-detail" class="notice">Clique num ponto para localizar sua parada. X: da esquerda · Y: do fundo.</p></section>
   <section class="panel"><h2>${p.assumed_completed?'Roteiro presumido do dia':'Ordem das paradas'}</h2><p class="fine">${p.forecast?'Projeção das paradas para este dia.':p.assumed_completed?'Estas paradas são consideradas realizadas pela regra automática. Os pontos confirmados foram descontados antes, para não contar água duas vezes.':p.historical?'Simulação do que faltaria após os registros desse dia, usando o mapa e as metas atuais. Estes pontos não são regas realizadas.':d.no_water?'Você marcou que não regou. Desmarque a opção para confirmar uma parada, caso tenha regado.':'Confirmar pontos atualiza o saldo durante o dia. Ao encerrar o dia, o roteiro restante será considerado realizado, salvo marcação de “Não reguei” ou “Choveu”.'}</p>${completed.length?'<p class="route-completed-note">✓ Realizadas continuam na lista e no mapa. Os tempos do resumo e as cores de cobertura mostram apenas o roteiro restante.</p>':''}<div id="route-steps">${renderStops(readOnly)}</div></section></div>
   <details class="panel route-explanations"><summary>Limites, hipóteses e qualidade da cobertura</summary><p>Vazão ${p.flow_estimated?'padrão provisória':'informada'}: ${nf(p.flow)} L/min. Raio máximo: ${nf(p.config.radius)} m. Distribuição uniforme em toda a área do círculo, com aplicação zero fora do raio.</p>${partialArea?`<p>Modo experimental por planta: procura repor a dose pendente usando até ${p.max_stops} paradas por dia, contando também as já confirmadas. ${p.policy?.complete_dose_from && p.date<p.policy.complete_dose_from?'Este dia usa o cálculo anterior, que ativa árvores com saldo de 90% da dose.':'O roteiro prioriza completar a dose de cada árvore no mesmo dia. Com a dose concluída, o saldo volta a acumular pelo intervalo cadastrado.'} Uma dose incompleta continua pendente no dia seguinte.</p><p>Admite concentração local de até ${nf(p.concentration_limit)} vezes a referência uniforme. Sem sobreposição de raízes, isso permite atender uma dose completa em aproximadamente metade da área nominal. É uma hipótese de planejamento; raízes ativas e capacidade de retenção do solo não foram medidas. O espaço para nova água no mesmo trecho se recupera ao longo do intervalo configurado.</p><p>O indicador da planta compara a água atribuída antes de limitar o crédito com a dose pendente. Acima dessa dose há sobra no planejamento, sem afirmar que a planta está encharcada. Uma aplicação concentrada em parte da área não significa, por si só, excesso de dose.</p><p>Na área compartilhada, cada porção de água é repartida entre as plantas, proporcionalmente às referências de litros por área. A mesma água não é creditada integralmente a várias árvores. A dose e o percentual deste modo não são diretamente comparáveis à meta por trechos do modo original.</p>`:`<p>O cálculo limita a aplicação adicional ao déficit restante + ${nf((p.excess_allowance??.5)*100)}% da meta por trecho. É uma margem de planejamento escolhida, não um limite agronômico validado. As paradas confirmadas consomem esse orçamento; recalcular não libera água extra na mesma interseção.</p><p>Área que atinge a reposição: ${nf(p.area_satisfied_percent??0)}%. A porcentagem da meta reposta no resumo é ponderada pela quantidade, não pela área.</p>`}<p>Planejamento em ${nf(p.cell_size*100)} cm, conferência independente em ${nf((p.validation_cell_size??p.cell_size)*100)} cm. Pico deste roteiro: ${nf((p.peak_cycle_ratio??0)*100)}% da referência uniforme local.</p>${p.assumed_days?.length?`<p>O saldo inclui roteiros presumidos em ${p.assumed_days.length} dia(s) anterior(es): ${p.assumed_days.map(d=>new Date(d.date+'T12:00:00').toLocaleDateString('pt-BR')).join(', ')}. A reconstrução usa o mapa, as metas e o limite de pontos atuais.</p>`:''}${p.unknown_rain?'<p>Há chuva sem quantidade medida. Confira a umidade antes de executar.</p>':''}${p.forecast?'<p>Projeção: supõe os roteiros de hoje em diante cumpridos, exceto dias marcados sem rega, e nenhuma nova chuva.</p>':''}<p>${p.empty_areas.length?'Árvores sem área acessível amostrada: '+p.empty_areas.join(', '):''}</p></details>
   <section class="panel"><h2>Registros deste dia</h2>${p.assumed_completed?`<p>${p.points.length} parada(s) do roteiro acima consideradas realizadas automaticamente · ${nf(p.minutes)} min estimados. A hipótese pode ser desfeita marcando “Não reguei”.</p>`:''}${completed.map(r=>`<p>✓ ${escape(r.point.id)} · ${nf(r.point.minutes)} min · X ${nf(r.point.x)} / Y ${nf(r.point.y)} m · ${nf(r.flow)} L/min ${r.flow_estimated?'estimados':'informados'} <button class="button light" data-undo-record="${r.record_id}">Desfazer registro</button></p>`).join('')||'<p>Nenhuma parada confirmada.</p>'}${(p.manual_watering||[]).map(r=>`<p>✓ Rega manual · ${escape(r.plant_name)} · ${r.amount==null?'Ciclo confirmado, sem litros medidos':nf(r.amount)+' L'}${r.time_min?' · '+nf(r.time_min)+'–'+nf(r.time_max)+' min informados':''} <button class="button light" data-action="delete" data-id="${r.id}">Excluir registro</button></p>`).join('')}</section>
@@ -247,33 +245,27 @@
  function fitRouteMap(){const panel=document.querySelector('#route-result .route-map-panel');if(!panel)return;if(innerWidth<=900||panel.classList.contains('expanded')){panel.style.removeProperty('--map-top');return}panel.style.setProperty('--map-top',Math.max(12,panel.getBoundingClientRect().top)+'px')}
  let mapFramePending=false;function scheduleMapFit(){if(mapFramePending)return;mapFramePending=true;requestAnimationFrame(()=>{mapFramePending=false;fitRouteMap()})}
  window.addEventListener('scroll',scheduleMapFit,{passive:true});window.addEventListener('resize',scheduleMapFit);
- function draw(selected){const svg=el('route-map');if(!svg)return;svg.replaceChildren();const ns='http://www.w3.org/2000/svg',n=(type,attrs,text)=>{const o=document.createElementNS(ns,type);for(const[k,v]of Object.entries(attrs))o.setAttribute(k,v);if(text)o.textContent=text;svg.append(o);return o};
- n('rect',{width:plan.map.width,height:plan.map.height,fill:'#fafbf3',stroke:'#6b8758','stroke-width':.04});
- const clip=n('clipPath',{id:'yard-route-clip'});const rect=document.createElementNS(ns,'rect');rect.setAttribute('width',plan.map.width);rect.setAttribute('height',plan.map.height);clip.append(rect);
- for(const t of plan.targets.filter(t=>t.enabled))n('circle',{'data-tree-area':t.id,cx:t.x,cy:t.y,r:Math.sqrt(t.area_m2/Math.PI),fill:'none',stroke:'#99b37d','stroke-width':.015,'pointer-events':'none','clip-path':'url(#yard-route-clip)'});
- if(soilView()&&plan.coverage_cells?.length){const step=plan.validation_cell_size||.1,canvas=document.createElement('canvas');canvas.width=Math.ceil(plan.map.width/step);canvas.height=Math.ceil(plan.map.height/step);const ctx=canvas.getContext('2d');for(const cell of plan.coverage_cells){ctx.fillStyle=(plan.mode==='nine'&&cell.over_limit?partialCoverageBands.at(-1):coverageBand(cell.ratio)).color;ctx.fillRect(Math.floor(cell.x/step),Math.floor(cell.y/step),1,1)}n('image',{x:0,y:0,width:canvas.width*step,height:canvas.height*step,href:canvas.toDataURL(),style:'image-rendering:pixelated','pointer-events':'none','clip-path':'url(#yard-route-clip)'})}
- for(const stop of displayedStops().filter(stop=>stop.key===selected))n('circle',{cx:stop.point.x,cy:stop.point.y,r:stop.radius,fill:'none',stroke:stop.record?'#527644':'#147aab','stroke-width':.035,'pointer-events':'none','clip-path':'url(#yard-route-clip)'});
- for(const t of plan.map.items){
-  if(t.type==='rect')n('rect',{x:t.x-t.w/2,y:t.y-t.h/2,width:t.w,height:t.h,transform:`rotate(${t.rotation} ${t.x} ${t.y})`,fill:'#b9aa88'});
-  if(t.type!=='circle')continue;
-  const report=plan.mode==='nine'?plan.reports.find(r=>r.id===t.id):null;
-  if(report){
-   const color=soilView()?'#507c3d':doseStyle(report).color;
-   const group=n('g',{'data-plant':t.id,tabindex:0,role:'button','aria-label':doseText(report),'aria-pressed':String(t.id===selectedPlant),style:'cursor:pointer;outline:none'});
-   const ring=n('circle',{cx:t.x,cy:t.y,r:.22,fill:'#fffefa',stroke:color,'stroke-width':.095});group.append(ring);
-   const label=n('text',{x:t.x,y:t.y+.07,'text-anchor':'middle','font-size':.21,'font-weight':700,fill:'#263b2f','pointer-events':'none'},String(t.treeNo||''));group.append(label);
-   group.onclick=()=>selectPlant(report);group.onfocus=()=>{if(group.matches(':focus-visible'))selectPlant(report);else if(!selectedPlant)showPlant(report)};
-   group.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();selectPlant(report)}};
-  }else{n('circle',{cx:t.x,cy:t.y,r:.13,fill:'#507c3d'});n('text',{x:t.x,y:t.y+.28,'text-anchor':'middle','font-size':.19,fill:'#305927'},String(t.treeNo||''))}
- }
- for(const {key,point:pt,record,label} of displayedStops()){
-  const dot=n('rect',{'data-stop':key,x:pt.x-.21,y:pt.y-.21,width:.42,height:.42,transform:`rotate(45 ${pt.x} ${pt.y})`,fill:key===selected?'#e18c32':record?'#527644':'#267da5',tabindex:0,role:'button','aria-label':`${record?'Rega realizada':'Parada pendente'} ${label}. ${pt.id}: ${nf(pt.minutes)} minutos`,style:'cursor:pointer;outline:none'});
-  dot.onclick=()=>highlight(key,true);dot.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();highlight(key,true)}};
-  n('text',{x:pt.x,y:pt.y+.065,'text-anchor':'middle','font-size':.16,fill:'white','pointer-events':'none'},label);
- }
+ function draw(selected){
+  const svg=el('route-map');if(!svg)return;
+  drawMap(svg,plan,{
+   selectedStop:selected,
+   coverageColor:soilView()?cell=>(plan.mode==='nine'&&cell.over_limit?partialCoverageBands.at(-1):coverageBand(cell.ratio)).color:null,
+   selectTree:selectPlant,
+   focusTree:(report,group)=>{if(group.matches(':focus-visible'))selectPlant(report);else if(!selectedPlant)showPlant(report)},
+   selectStop:key=>highlight(key,true)
+  });
   updatePlantSelection();
  }
- function highlight(id,revealCard=false){const stop=displayedStops().find(s=>s.key===id);if(!stop)return;selectedPlant=null;selectedPoint=id;restoreDoseReadout();draw(id);const pt=stop.point;el('route-point-detail').textContent=`${stop.record?'✓ Realizada · ':''}${pt.id}: ${nf(pt.minutes)} min · X ${nf(pt.x)} m da esquerda · Y ${nf(pt.y)} m do fundo. Raio${stop.record?' usado':''}: ${nf(stop.radius)} m.`;document.querySelectorAll('.route-step').forEach(r=>r.classList.toggle('chosen',r.dataset.step===id));if(revealCard){const panel=el('route-map').closest('.route-map-panel');panel.classList.remove('expanded');el('focus-route-map').textContent='Expandir mapa';fitRouteMap();const card=Array.from(el('route-steps').querySelectorAll('.route-step')).find(r=>r.dataset.step===id);if(card){card.querySelector('[data-highlight]')?.focus({preventScroll:true});card.scrollIntoView({behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth',block:'nearest',inline:'nearest'})}}}
+ function highlight(id,revealCard=false){
+  const stop=displayedStops().find(s=>s.key===id);if(!stop)return;
+  selectedPlant=null;selectedPoint=id;
+  draw(id);
+  restoreDoseReadout();
+  const pt=stop.point;
+  el('route-point-detail').textContent=`${stop.record?'✓ Realizada · ':''}${pt.id}: ${nf(pt.minutes)} min · X ${nf(pt.x)} m da esquerda · Y ${nf(pt.y)} m do fundo. Raio${stop.record?' usado':''}: ${nf(stop.radius)} m.`;
+  document.querySelectorAll('.route-step').forEach(r=>r.classList.toggle('chosen',r.dataset.step===id));
+  if(revealCard){const panel=el('route-map').closest('.route-map-panel');panel.classList.remove('expanded');el('focus-route-map').textContent='Expandir mapa';fitRouteMap();const card=Array.from(el('route-steps').querySelectorAll('.route-step')).find(r=>r.dataset.step===id);if(card){card.querySelector('[data-highlight]')?.focus({preventScroll:true});card.scrollIntoView({behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth',block:'nearest',inline:'nearest'})}}
+ }
  el('route-result').onclick=async e=>{
   if(e.target.closest('a[href="#route-plant-doses"]')){e.preventDefault();el('route-plant-doses').open=true;el('route-plant-doses').scrollIntoView({behavior:'smooth',block:'start'});return}
   if(busy)return;
