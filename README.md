@@ -389,11 +389,13 @@ cd ~/Documents/pomar-rega
 ./iniciar.sh
 ```
 
-Depois acesse **http://127.0.0.1:8765** no navegador. Mantenha o terminal aberto. Ctrl+C encerra; os dados permanecem. Para outra porta: `./iniciar.sh --port 8766`.
+Neste computador, abra **http://127.0.0.1:8765/#mapa**. Em outro dispositivo na mesma rede, use o IP do computador que roda o Pomar. Nesta rede, o endereço é **http://192.168.18.73:8765/#mapa**. Se o IP mudar, consulte o endereço atual com `ip -br -4 addr`.
+
+Mantenha o terminal aberto. Ctrl+C encerra e os dados permanecem salvos. Para outra porta, use `./iniciar.sh --port 8766`. Para acesso apenas neste computador, use `./iniciar.sh --host 127.0.0.1`.
 
 Também há um atalho `Pomar.desktop` dentro da pasta, para ambientes Linux que permitem executar atalhos locais. Ele abre o servidor em um terminal; o endereço para abrir no navegador é o mesmo acima. Se mover a pasta, ajuste o caminho absoluto do atalho.
 
-Requisito: Python 3.10 ou superior, somente biblioteca padrão. O servidor escuta exclusivamente no próprio computador. Não exponha este servidor de desenvolvimento à internet.
+Requisito: Python 3.10 ou superior, somente biblioteca padrão. Use o acesso pela rede em uma rede de confiança, pois o Pomar não exige login.
 
 ## Primeiros passos
 

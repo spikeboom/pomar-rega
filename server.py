@@ -148,7 +148,11 @@ class Handler(SimpleHTTPRequestHandler):
     def do_POST(self):
         # Rejeita formulários e requisições vindos de outros sites.
         origin = self.headers.get('Origin')
-        if origin and origin not in (f'http://127.0.0.1:{self.server.server_port}', f'http://localhost:{self.server.server_port}'):
+        local_address, port = self.connection.getsockname()
+        allowed = {f'http://{host}:{port}' for host in (local_address, '127.0.0.1', 'localhost')}
+        if alias := getattr(self.server, 'host_alias', None):
+            allowed.add(f'http://{alias}:{port}')
+        if origin and origin not in allowed:
             self.send_json({'error': 'Origem não permitida.'}, 403)
             return
         try:
@@ -235,11 +239,15 @@ class Handler(SimpleHTTPRequestHandler):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description='Pomar • calendário de rega local')
+    parser.add_argument('--host', default='127.0.0.1', help='Endereço IPv4 em que o Pomar deve escutar')
+    parser.add_argument('--host-alias', help='Nome local adicional permitido para acessar o Pomar')
     parser.add_argument('--port', type=int, default=8765)
     args = parser.parse_args()
     initialize()
-    server = ThreadingHTTPServer(('127.0.0.1', args.port), Handler)
-    print(f'Pomar disponível em http://127.0.0.1:{args.port}', flush=True)
+    server = ThreadingHTTPServer((args.host, args.port), Handler)
+    server.host_alias = args.host_alias
+    address = args.host_alias or ('127.0.0.1' if args.host == '0.0.0.0' else server.server_address[0])
+    print(f'Pomar disponível em http://{address}:{server.server_port}', flush=True)
     print('Para encerrar: Ctrl+C. Seus registros ficam salvos no SQLite.', flush=True)
     try:
         server.serve_forever()
