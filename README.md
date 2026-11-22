@@ -33,6 +33,16 @@ A data de ativação fica em `route_policy.variable_stops_from`. O SQLite guarda
 o teto do projeto em `route_preferences` e as exceções em
 `route_day_limits`. O backup inclui ambos.
 
+Desde a data salva em `route_policy.group_stops_from`, o modo alternativo compara
+o roteiro de cada dia com a projeção do dia seguinte, inclusive com o teto manual
+de cada data. Quando a mesma posição aparece nos dois, testa reunir os minutos
+em uma visita hoje ou amanhã. A comparação inclui todas as árvores alcançadas,
+o crédito útil individual nos dois dias e as doses que precisam ser concluídas
+até cada dia. O solo e o aproveitamento de cada parada são verificados novamente.
+O roteiro informa a posição e a data escolhida. Uma visita agrupada para amanhã
+é mantida nessa data. Marcações de chuva, dias sem rega e execuções diferentes
+das previstas entram no recálculo.
+
 **Raio (cm)** fica disponível nos dois modos. Digite a distância do aspersor até a
 borda molhada (10 a 2000 cm) e pressione Enter ou saia do campo: o valor é salvo no
 mapa do projeto (`irrigation.radius`, em metros) e o roteiro é recalculado. O valor
@@ -75,7 +85,7 @@ banco e do backup SQL, com os conteúdos antes/depois e a data do desfazer. A cr
 da tabela é automática em bancos existentes, sem modificar os registros de rega.
 Roteiros calculados antes de uma alteração precisam ser recalculados.
 
-O modo alternativo (`limited_planner.py`, algoritmo `plant-v5-variable-stops`) acompanha
+O modo alternativo (`limited_planner.py`, algoritmo `plant-v6-paired-stops`) acompanha
 um saldo por árvore limitado a uma dose. Uma nova rega entra no roteiro quando o
 saldo acumula a dose cadastrada. A busca favorece completar a dose no mesmo dia,
 contando a água já aplicada, e dá mais peso às pendências antigas. Um saldo de até
