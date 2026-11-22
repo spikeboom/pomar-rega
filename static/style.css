@@ -30,3 +30,9 @@ body.route-view .topbar{display:none}body.route-view main{padding-top:14px}#rote
 .route-step.completed{background:#eff4e9;border-left:3px solid #668456;padding-left:9px}.route-completed-label{color:#36552d;font-size:12px;font-weight:600}.route-completed-note{font-size:11px;color:var(--muted);margin:10px 0}.route-step.completed.chosen{background:#e6eedc}
 
 .route-correction{border:1px solid var(--line);border-radius:7px;background:var(--paper);padding:8px 12px;margin:0 0 10px;font-size:12px}.route-correction summary{cursor:pointer;font-weight:600;color:var(--green)}.route-correction p{margin:7px 0;font-size:11px;line-height:1.5;color:var(--muted)}.route-correction-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.route-correction-actions .button{font-size:11px;padding:7px 10px}.route-correction-message:empty{display:none}
+
+.route-day-limit{display:grid;grid-template-columns:7em auto;gap:4px 8px;align-items:center}
+.route-day-limit label,.route-day-limit button[type=button]{grid-column:1/-1}
+.route-day-limit input{width:100%;margin:0;padding:6px}
+.route-day-limit button{padding:5px 9px}
+.route-day-limit[hidden],.route-day-limit button[hidden]{display:none}
