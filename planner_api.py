@@ -151,7 +151,8 @@ def post(route, payload, db, number):
                         mode=payload.get('mode','uniform'),max_stops=preferences['max_stops'],
                         assume_completed_from=date.fromisoformat(policy['assume_completed_from']) if policy['assume_completed_from'] else None,
                         complete_dose_from=date.fromisoformat(complete_dose_from) if complete_dose_from else None,
-                        variable_stops_from=date.fromisoformat(policy['variable_stops_from']),day_limits=day_limits)
+                        variable_stops_from=date.fromisoformat(policy['variable_stops_from']),day_limits=day_limits,
+                        group_stops_from=date.fromisoformat(policy['group_stops_from']))
         plan['preferences']=preferences
         plan['policy']=policy
         plan['day_status']=day_status(db,requested.isoformat())

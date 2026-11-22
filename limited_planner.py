@@ -5,10 +5,13 @@ não estimativas medidas de absorção. Água compartilhada nunca recebe crédit
 """
 from datetime import date, timedelta
 import math
+from copy import copy
 from planner import Planner, targets_for, density, inside
 from spatial_optimizer import verify_and_trim
+from paired_planner import fit_reference, forecast_after, group_repeated_stops, remaining_grouped_plan
 
-ALGORITHM_VERSION = 'plant-v5-variable-stops'
+ALGORITHM_VERSION = 'plant-v6-paired-stops'
+VARIABLE_STOPS_VERSION = 'plant-v5-variable-stops'
 COMPLETE_DOSE_VERSION = 'plant-v4-complete-dose'
 PREVIOUS_ALGORITHM_VERSION = 'plant-v3-assumed'
 DEFAULT_MAX_STOPS = 9
@@ -280,6 +283,21 @@ class PlantPlanner(Planner):
             stops.pop(remove)
             amounts.pop(remove)
 
+    def forecast_copy(self):
+        """Copia o saldo e a água do solo, compartilhando a geometria fixa do mapa."""
+        other = copy(self)
+        for field in ('balance', 'pending', 'age', 'stored', 'headroom'):
+            setattr(other, field, getattr(self, field).copy())
+        return other
+
+    def evaluate_points(self, points):
+        points, applied, trimmed = verify_and_trim(self, points)
+        received = dict.fromkeys(self.balance, 0.)
+        for k, depth in enumerate(applied):
+            for tid, share in self.shares[k]:
+                received[tid] += depth * self.step**2 * share
+        return points, applied, trimmed, received
+
     def solve_limited(self, validator, completed, max_stops=DEFAULT_MAX_STOPS, automatic=False):
         max_stops=validate_max_stops(max_stops)
         reference = validator if self.prioritize_completion else self
@@ -291,13 +309,6 @@ class PlantPlanner(Planner):
                 excluded.update((p['x'],p['y']) for p in self.candidates if any(
                     math.hypot(p['x']-r['point']['x'], p['y']-r['point']['y']) < MIN_STOP_DISTANCE for r in completed))
             excluded.update(self.unsuitable_positions())
-        def evaluate_points(points):
-            points,applied,trimmed=verify_and_trim(validator,points)
-            received=dict.fromkeys(validator.balance,0.)
-            for k,depth in enumerate(applied):
-                for tid,share in validator.shares[k]:received[tid]+=depth*validator.step**2*share
-            return points,applied,trimmed,received
-
         def quality(result):
             points,_,_,received=result
             useful={tid:min(validator.balance[tid],received[tid]) for tid in due}
@@ -316,7 +327,7 @@ class PlantPlanner(Planner):
                 # Se a busca inicial esgotou as posições, limites maiores repetem a busca.
                 points,exhausted=self.choose(limit,excluded,reference.balance,reference.age,due,preference,scores)
                 saturated = saturated and exhausted
-                results.append(evaluate_points(points))
+                results.append(validator.evaluate_points(points))
             return max(results,key=quality), saturated
 
         if automatic:
@@ -334,10 +345,18 @@ class PlantPlanner(Planner):
             count=min(n for n,(score,_,_) in variants.items()
                       if score[0]==best[0] and score[1]>=RETAIN_USEFUL_SHARE*best[1])
             _,selected,trimmed=variants[count]
-            points,applied,_,received=evaluate_points(selected)
+            points,applied,_,received=validator.evaluate_points(selected)
         else:
             result,_=trial(remaining_stops)
             points,applied,trimmed,received=result
+        return self.describe_route(validator, completed, max_stops, automatic, due,
+                                   (points, applied, trimmed, received))
+
+    def describe_route(self, validator, completed, max_stops, automatic, due, evaluation):
+        reference = validator if self.prioritize_completion else self
+        remaining_stops = max(0, max_stops-len(completed))
+        points, applied, trimmed, received = evaluation
+        points = list(points)
         ordered=[];x,y=self.map['width']/2,self.map['height']
         while points:
             nearest=min(points,key=lambda p:(p['x']-x)**2+(p['y']-y)**2)
@@ -362,7 +381,7 @@ class PlantPlanner(Planner):
                 'pending_l':round(wanted-useful,1),'required_l':round(wanted,1),
                 'reports':reports,'due_count':len(due),'empty_areas':[t.get('treeNo') for t in self.enabled if not validator.indices[t['id']]],
                 'cell_size':self.step,'validation_cell_size':validator.step,'config':self.config,
-                'algorithm':ALGORITHM_VERSION if automatic else (COMPLETE_DOSE_VERSION if self.prioritize_completion else PREVIOUS_ALGORITHM_VERSION),
+                'algorithm':VARIABLE_STOPS_VERSION if automatic else (COMPLETE_DOSE_VERSION if self.prioritize_completion else PREVIOUS_ALGORITHM_VERSION),
                 'mode':'nine','max_stops':max_stops,
                 'remaining_stops':remaining_stops,'completed_stops':len(completed),'concentration_limit':CONCENTRATION,
                 'peak_cycle_ratio':round(max((applied[k]/v for k,v in enumerate(validator.cycle_depth) if v>0),default=0),3),
@@ -375,7 +394,7 @@ class PlantPlanner(Planner):
 
 def build_limited(mapped,plants,overrides,events,records,efficiency,requested,today,skipped_dates,
                   max_stops=DEFAULT_MAX_STOPS,assume_completed_from=None,complete_dose_from=None,
-                  variable_stops_from=None,day_limits=None):
+                  variable_stops_from=None,day_limits=None,group_stops_from=None):
     max_stops=validate_max_stops(max_stops)
     if mapped['irrigation'].get('distribution')!='uniform':
         raise ValueError('O modo com limite de pontos requer distribuição uniforme do aspersor.')
@@ -391,6 +410,8 @@ def build_limited(mapped,plants,overrides,events,records,efficiency,requested,to
     by_day={};done={}
     for e in events:by_day.setdefault(e['date'],[]).append(e)
     for r in records:done.setdefault(r['date'],[]).append(r)
+    paired_tomorrow = None
+    reference_models = reference_plan = None
     unknown=False;day=first
     while day<=requested:
         key=day.isoformat()
@@ -415,8 +436,42 @@ def build_limited(mapped,plants,overrides,events,records,efficiency,requested,to
             for m in models:m.water([r['point']],r['config'],r['flow'])
         if day>=planning_start:
             override=(day_limits or {}).get(key)
-            plan=model.solve_limited(validator,completed,override if override is not None else max_stops,
-                                     automatic=variable_stops_from is not None and day>=variable_stops_from)
+            limit = override if override is not None else max_stops
+            automatic = variable_stops_from is not None and day >= variable_stops_from
+            group_stops = automatic and group_stops_from is not None and day >= group_stops_from
+            # A referência segue a sequência sem agrupamento. Uma visita deslocada
+            # não deve por si só trocar as prioridades das demais plantas no dia seguinte.
+            recorded = bool(completed or by_day.get(key) or key in skipped_dates)
+            if recorded:
+                reference_models = reference_plan = None
+            sources = reference_models or models
+            separate = reference_plan or sources[0].solve_limited(sources[1], completed, limit, automatic=automatic)
+            carried = paired_tomorrow
+            paired_tomorrow = reference_plan = None
+            plan = None
+            if carried is not None and not (by_day.get(key) or key in skipped_dates):
+                plan = remaining_grouped_plan(model, validator, carried, completed)
+            if plan is None and reference_models is not None:
+                plan = fit_reference(model, validator, sources[1], separate)
+                if plan is None:
+                    sources = models
+                    separate = model.solve_limited(validator, completed, limit, automatic=automatic)
+            if plan is None:
+                plan = separate
+            if group_stops:
+                next_key = (day+timedelta(days=1)).isoformat()
+                can_group = (carried is None and plan['points'] and not rain_full and key not in skipped_dates
+                             and next_key not in skipped_dates and not by_day.get(next_key))
+                if can_group or (reference_models is not None and day<requested):
+                    reference_models = forecast_after(sources, separate['points'])
+                else:
+                    reference_models = None
+                if can_group:
+                    next_limit = (day_limits or {}).get(next_key, max_stops)
+                    reference_plan = reference_models[0].solve_limited(reference_models[1], [], next_limit, automatic=True)
+                    plan, paired_tomorrow = group_repeated_stops(
+                        model, validator, completed, plan, reference_plan, key, next_key)
+                plan['algorithm'] = ALGORITHM_VERSION
             plan['day_limit']=override
             assumed=bool(assume_completed_from and assume_completed_from<=day<today
                          and key not in skipped_dates and not rain_full)
