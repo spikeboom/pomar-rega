@@ -12,16 +12,26 @@ rega parcial continua como pendência e uma dose concluída inicia um novo ciclo
 ## Modo alternativo: limite de pontos por dia
 
 O seletor **Modo** no Calendário do aspersor permite alternar entre o modelo original
-de cobertura uniforme e **Alternativo · até 9 pontos por dia**. A escolha fica salva
+de cobertura uniforme e **Alternativo · pontos variáveis**. A escolha fica salva
 no navegador. Mapas, metas e registros reais são compartilhados; consultar ou trocar
 de modo não confirma nenhuma rega. O modelo original e suas regras foram preservados.
 
-Ao lado do modo, **Máx. pontos/dia** permite escolher de 1 a 50, com padrão **9**.
-A alteração é salva ao pressionar Enter ou sair do campo e recalcula o roteiro.
-O limite fica no SQLite (`project_documents`, chave `route_preferences`), acompanha
-o backup e vale também nos próximos acessos e nas projeções dos próximos dias.
-Ele é um máximo: o planejador pode propor menos pontos quando não precisar de todos.
-O campo aparece apenas no modo alternativo; o original mantém suas regras.
+**Teto padrão** guarda o máximo diário do projeto (1 a 50). Em **Limite desta data**,
+digite um valor e clique em **Aplicar** para ajustar somente o dia selecionado.
+**Voltar ao automático** recupera o teto padrão. Cada parada já confirmada ocupa
+uma vaga. A projeção usa o roteiro de cada data para calcular o saldo da seguinte.
+
+A partir da ativação, o modo alternativo compara roteiros até o teto do dia.
+Entre os roteiros avaliados que completam o maior número de doses, escolhe a menor
+quantidade de paradas que conserva pelo menos 95% do melhor volume útil desse grupo.
+Pode sugerir zero. O centro fica fora dos símbolos das árvores e guarda uma margem
+de 50 cm de bordas e estruturas. As paradas ficam a pelo menos 70 cm entre si,
+incluindo as confirmadas. Cada nova parada deve durar pelo menos dois minutos
+e acrescentar à demanda vencida pelo menos 25% da água que aplica, descontando a
+sobreposição com as demais. Essas margens são critérios práticos do roteiro.
+A data de ativação fica em `route_policy.variable_stops_from`. O SQLite guarda
+o teto do projeto em `route_preferences` e as exceções em
+`route_day_limits`. O backup inclui ambos.
 
 **Raio (cm)** fica disponível nos dois modos. Digite a distância do aspersor até a
 borda molhada (10 a 2000 cm) e pressione Enter ou saia do campo: o valor é salvo no
@@ -65,7 +75,7 @@ banco e do backup SQL, com os conteúdos antes/depois e a data do desfazer. A cr
 da tabela é automática em bancos existentes, sem modificar os registros de rega.
 Roteiros calculados antes de uma alteração precisam ser recalculados.
 
-O modo alternativo (`limited_planner.py`, algoritmo `plant-v4-complete-dose`) acompanha
+O modo alternativo (`limited_planner.py`, algoritmo `plant-v5-variable-stops`) acompanha
 um saldo por árvore limitado a uma dose. Uma nova rega entra no roteiro quando o
 saldo acumula a dose cadastrada. A busca favorece completar a dose no mesmo dia,
 contando a água já aplicada, e dá mais peso às pendências antigas. Um saldo de até
