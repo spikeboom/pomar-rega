@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, timedelta
 import json
 import uuid
 import hashlib
@@ -25,6 +25,7 @@ def basis_token(db):
           "events":[tuple(r) for r in db.execute('SELECT * FROM events ORDER BY id')],
           "plants":[tuple(r) for r in db.execute('SELECT * FROM plants ORDER BY id')],
           "settings":[tuple(r) for r in db.execute('SELECT * FROM settings')],
+          "day_limits":[tuple(r) for r in db.execute('SELECT date,max_stops FROM route_day_limits ORDER BY date')],
           "unwatered_days":[tuple(r) for r in db.execute('SELECT * FROM unwatered_days ORDER BY date')],
           "done":[tuple(r) for r in db.execute('SELECT id,content FROM sprinkler_done ORDER BY id')]}
     return hashlib.sha256(json.dumps(data,sort_keys=True).encode()).hexdigest()
@@ -71,6 +72,18 @@ def post(route, payload, db, number):
             revision+=1
         return {'ok':True,'radius':mapped['irrigation']['radius'],'flow':mapped['irrigation'].get('flow'),
                 'revision':revision,'previous_revision':row['revision']}
+    if route == '/api/route/day-limit':
+        day=date.fromisoformat(payload['date'])
+        if not date.today() <= day <= date.today()+timedelta(days=60):
+            raise ValueError('Escolha hoje ou uma data nos próximos 60 dias.')
+        limit=payload['max_stops']
+        if limit is None:
+            db.execute('DELETE FROM route_day_limits WHERE date=?',(day.isoformat(),))
+        else:
+            validate_max_stops(limit)
+            db.execute('INSERT INTO route_day_limits(date,max_stops) VALUES(?,?) '
+                       'ON CONFLICT(date) DO UPDATE SET max_stops=excluded.max_stops',(day.isoformat(),limit))
+        return {'ok':True,'day_limit':limit}
     if route == '/api/route/preferences':
         max_stops=validate_max_stops(payload.get('max_stops'))
         if route_preferences(db)['max_stops'] != max_stops:
@@ -133,10 +146,12 @@ def post(route, payload, db, number):
         preferences=route_preferences(db)
         policy=route_policy(db)
         complete_dose_from=policy.get('complete_dose_from')
+        day_limits=dict(db.execute('SELECT date,max_stops FROM route_day_limits'))
         plan=build_plan(mapped,plants,overrides,events,records,efficiency,requested,skipped_dates=skipped_dates,
                         mode=payload.get('mode','uniform'),max_stops=preferences['max_stops'],
                         assume_completed_from=date.fromisoformat(policy['assume_completed_from']) if policy['assume_completed_from'] else None,
-                        complete_dose_from=date.fromisoformat(complete_dose_from) if complete_dose_from else None)
+                        complete_dose_from=date.fromisoformat(complete_dose_from) if complete_dose_from else None,
+                        variable_stops_from=date.fromisoformat(policy['variable_stops_from']),day_limits=day_limits)
         plan['preferences']=preferences
         plan['policy']=policy
         plan['day_status']=day_status(db,requested.isoformat())
@@ -163,7 +178,8 @@ def post(route, payload, db, number):
             return {'ok':True,'already_done':True}
         expected=LIMITED_VERSION if plan.get('mode')=='nine' else ALGORITHM_VERSION
         if plan.get('algorithm')!=expected:raise ValueError('Este roteiro usa um cálculo antigo. Recalcule antes de confirmar.')
-        max_stops=route_preferences(db)['max_stops']
+        override=db.execute('SELECT max_stops FROM route_day_limits WHERE date=?',(plan['date'],)).fetchone()
+        max_stops=override[0] if override else route_preferences(db)['max_stops']
         if plan.get('mode')=='nine' and db.execute('SELECT COUNT(*) FROM sprinkler_done WHERE date=?',(plan['date'],)).fetchone()[0]>=max_stops:
             raise ValueError(f'O limite de {max_stops} paradas deste dia já foi atingido. A pendência segue para os próximos dias.')
         if plan.get('basis_token')!=basis_token(db):raise ValueError('As regas, metas ou configurações mudaram. Recalcule o roteiro.')

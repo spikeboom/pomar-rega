@@ -115,7 +115,7 @@ class AssumedApiTests(unittest.TestCase):
                 server.initialize()
                 with server.connect() as db:
                     self.assertEqual(planner_api.route_policy(db),
-                                     {'assume_completed_from':str(past),'complete_dose_from':str(today)})
+                                     {'assume_completed_from':str(past),'complete_dose_from':str(today),'variable_stops_from':str(today)})
                     m=sample();m['irrigation']['distribution']='uniform'
                     db.execute("UPDATE project_documents SET content=? WHERE key='map'",(json.dumps(m),))
                     def post(route,payload):return planner_api.post('/api/route/'+route,payload,db,server.number)

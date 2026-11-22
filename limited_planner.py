@@ -5,15 +5,21 @@ não estimativas medidas de absorção. Água compartilhada nunca recebe crédit
 """
 from datetime import date, timedelta
 import math
-from planner import Planner, targets_for, density
+from planner import Planner, targets_for, density, inside
 from spatial_optimizer import verify_and_trim
 
-ALGORITHM_VERSION = 'plant-v4-complete-dose'
+ALGORITHM_VERSION = 'plant-v5-variable-stops'
+COMPLETE_DOSE_VERSION = 'plant-v4-complete-dose'
 PREVIOUS_ALGORITHM_VERSION = 'plant-v3-assumed'
 DEFAULT_MAX_STOPS = 9
 MAX_STOP_LIMIT = 50
 CONCENTRATION = 2.0
 DOSE_TOLERANCE = .03
+MIN_EDGE_DISTANCE = .5
+MIN_STOP_DISTANCE = .7
+MIN_STOP_MINUTES = 2.
+MIN_USEFUL_SHARE = .25
+RETAIN_USEFUL_SHARE = .95
 
 
 def validate_max_stops(value):
@@ -146,8 +152,8 @@ class PlantPlanner(Planner):
                             if self.balance[t['id']] >= fraction*t['volume_l']-tolerance)
         return set(self.pending)
 
-    def choose(self, limit, excluded, balance, age, due, prefer_completion):
-        if limit<=0 or not due:return []
+    def choose(self, limit, excluded, balance, age, due, prefer_completion, scores):
+        if limit<=0 or not due:return [], True
         demand={tid:balance[tid] if tid in due else 0. for tid in balance}
         weight={tid:1.+.1*min(age[tid],20) for tid in demand}
         volume={tid:t['volume_l'] for tid,t in self.by_id.items()}
@@ -165,32 +171,45 @@ class PlantPlanner(Planner):
                 upper=math.floor((upper+1e-8)*2)/2
                 if upper<.5:continue
                 rates=self.tree_rates[j]
-                for half in range(1,int(upper*2)+1):
-                    minutes=half/2
-                    benefit=0.; useful=0.
-                    for tid,rate in rates.items():
-                        remaining=max(0.,demand[tid]-credits[tid])
-                        gain=min(remaining,rate*minutes)
-                        useful+=gain
-                        if prefer_completion:
-                            # A reposição ganha valor à medida que se aproxima da dose completa.
-                            progress = 1.-(remaining-gain/2)/volume[tid]
-                            value = gain*(1.+progress)
-                            tolerance = DOSE_TOLERANCE*volume[tid]
-                            if remaining > tolerance >= remaining-gain:
-                                value += .25*volume[tid]
-                        else:
-                            value = gain+.5*(2*remaining*gain-gain*gain)/volume[tid]
-                        benefit+=weight[tid]*value
-                    # Custos evitam alongar uma parada só para desperdiçar água.
-                    score=benefit-.35*max(0.,self.flow*minutes-useful)-.2*minutes
-                    if score>best_gain:
-                        best_gain=score;best=(j,minutes)
+                deficits=tuple(max(0.,demand[tid]-credits[tid]) for tid in rates)
+                if not any(deficits):
+                    continue
+                # O valor de uma posição depende só dos saldos atingidos e do tempo disponível.
+                # A mesma situação aparece ao experimentar diferentes quantidades de paradas.
+                key=(j,prefer_completion,upper,deficits)
+                if key not in scores:
+                    position_score=4.0
+                    duration=0.
+                    for half in range(1,int(upper*2)+1):
+                        minutes=half/2
+                        benefit=0.; useful=0.
+                        for (tid,rate),remaining in zip(rates.items(), deficits):
+                            gain=min(remaining,rate*minutes)
+                            useful+=gain
+                            if prefer_completion:
+                                # A reposição ganha valor à medida que se aproxima da dose completa.
+                                progress = 1.-(remaining-gain/2)/volume[tid]
+                                value = gain*(1.+progress)
+                                tolerance = DOSE_TOLERANCE*volume[tid]
+                                if remaining > tolerance >= remaining-gain:
+                                    value += .25*volume[tid]
+                            else:
+                                value = gain+.5*(2*remaining*gain-gain*gain)/volume[tid]
+                            benefit+=weight[tid]*value
+                        # Custos evitam alongar uma parada só para desperdiçar água.
+                        score=benefit-.35*max(0.,self.flow*minutes-useful)-.2*minutes
+                        if score>position_score:
+                            position_score=score;duration=minutes
+                    scores[key]=(position_score,duration)
+                position_score,duration=scores[key]
+                if position_score>best_gain:
+                    best_gain=position_score;best=(j,duration)
             return best
         for _ in range(limit):
             best=best_stop()
             if best is None:break
             j,minutes=best;times[j]=minutes;apply(j,minutes)
+        saturated = len(times) < limit
         # Reposiciona e redimensiona paradas; não apenas corta um roteiro maior.
         for _ in range(2):
             changed=False
@@ -203,37 +222,122 @@ class PlantPlanner(Planner):
                 changed |= j!=old or new_minutes!=minutes
             if not changed:break
         return [{k:v for k,v in self.candidates[j].items() if k!='links'}|{'minutes':minutes}
-                for j,minutes in times.items()]
+                for j,minutes in times.items()], saturated
 
-    def solve_limited(self, validator, completed, max_stops=DEFAULT_MAX_STOPS):
+    def unsuitable_positions(self):
+        # A mesma geometria é reutilizada ao projetar vários dias.
+        if not hasattr(self, '_unsuitable_positions'):
+            structures = [r | {'w': r['w'] + 2*MIN_EDGE_DISTANCE, 'h': r['h'] + 2*MIN_EDGE_DISTANCE}
+                          for r in self.structures]
+            blocked = set()
+            for p in self.candidates:
+                x, y = p['x'], p['y']
+                if (min(x, y, self.map['width']-x, self.map['height']-y) < MIN_EDGE_DISTANCE
+                        or any(inside(x, y, r) for r in structures)
+                        or any(math.hypot(x-t['x'], y-t['y']) < t['w']/2 for t in self.targets)):
+                    blocked.add((x, y))
+            self._unsuitable_positions = blocked
+        return self._unsuitable_positions
+
+    def practical_routes(self, points, due):
+        """Avalia o ganho marginal de cada parada na malha fina, já validada."""
+        if not hasattr(self, '_fine_rates'):
+            self._fine_rates = {}
+        rates = self._fine_rates
+        needs = [self.balance[t] for t in due]
+        tolerances = [DOSE_TOLERANCE*self.by_id[t]['volume_l'] for t in due]
+        def quality(amounts):
+            return (sum(n-a <= tol for n,a,tol in zip(needs, amounts, tolerances)),
+                    sum(min(n,a) for n,a in zip(needs, amounts)))
+
+        stops = list(points)
+        amounts = []
+        for p in stops:
+            key = (p['x'], p['y'])
+            if key not in rates:
+                credit = {}
+                unit = self.flow*self.step**2/(math.pi*self.config['radius']**2)
+                for k,(x,y) in enumerate(self.cells):
+                    if self.shares[k] and math.hypot(x-key[0], y-key[1]) <= self.config['radius']:
+                        for tid,share in self.shares[k]:
+                            credit[tid] = credit.get(tid,0.) + share*unit
+                rates[key] = credit
+            amounts.append([rates[key].get(t,0.)*p['minutes'] for t in due])
+        while stops:
+            total = list(map(sum, zip(*amounts)))
+            score = quality(total)
+            without = [quality([a-b for a,b in zip(total, contribution)]) for contribution in amounts]
+            gains = [score[1]-q[1] for q in without]
+            invalid = {i for i,p in enumerate(stops) if p['minutes'] < MIN_STOP_MINUTES or
+                       gains[i]+1e-8 < MIN_USEFUL_SHARE*self.flow*p['minutes']}
+            for i,p in enumerate(stops):
+                for j in range(i):
+                    if math.hypot(p['x']-stops[j]['x'], p['y']-stops[j]['y']) < MIN_STOP_DISTANCE:
+                        invalid.add(min((j,i), key=gains.__getitem__))
+            if not invalid:
+                yield score, stops.copy()
+            remove = max(sorted(invalid) or range(len(stops)), key=without.__getitem__)
+            stops.pop(remove)
+            amounts.pop(remove)
+
+    def solve_limited(self, validator, completed, max_stops=DEFAULT_MAX_STOPS, automatic=False):
         max_stops=validate_max_stops(max_stops)
         reference = validator if self.prioritize_completion else self
         due=reference.due_ids()
         remaining_stops=max(0,max_stops-len(completed))
         excluded={(r['point']['x'],r['point']['y']) for r in completed}
-        def evaluate(prefer_completion):
-            points=self.choose(remaining_stops,excluded,reference.balance,reference.age,due,prefer_completion)
+        if automatic:
+            if completed:
+                excluded.update((p['x'],p['y']) for p in self.candidates if any(
+                    math.hypot(p['x']-r['point']['x'], p['y']-r['point']['y']) < MIN_STOP_DISTANCE for r in completed))
+            excluded.update(self.unsuitable_positions())
+        def evaluate_points(points):
             points,applied,trimmed=verify_and_trim(validator,points)
             received=dict.fromkeys(validator.balance,0.)
             for k,depth in enumerate(applied):
                 for tid,share in validator.shares[k]:received[tid]+=depth*validator.step**2*share
             return points,applied,trimmed,received
 
-        result=evaluate(self.prioritize_completion)
-        if self.prioritize_completion and due and remaining_stops:
-            def quality(result):
-                points,_,_,received=result
-                useful={tid:min(balance,received[tid]) for tid,balance in validator.balance.items() if tid in due}
-                doses=sum(validator.balance[tid]-useful[tid] <= DOSE_TOLERANCE*self.by_id[tid]['volume_l']
-                          for tid in due)
-                minutes=sum(point['minutes'] for point in points)
-                waste=max(0.,self.flow*minutes-sum(useful.values()))
-                weighted=sum(liters*(1.+.1*min(reference.age[tid],20)) for tid,liters in useful.items())
-                return doses, weighted-.35*waste-.2*minutes
+        def quality(result):
+            points,_,_,received=result
+            useful={tid:min(validator.balance[tid],received[tid]) for tid in due}
+            doses=sum(validator.balance[tid]-useful[tid] <= DOSE_TOLERANCE*self.by_id[tid]['volume_l']
+                      for tid in due)
+            minutes=sum(point['minutes'] for point in points)
+            waste=max(0.,self.flow*minutes-sum(useful.values()))
+            weighted=sum(liters*(1.+.1*min(reference.age[tid],20)) for tid,liters in useful.items())
+            return doses, weighted-.35*waste-.2*minutes
 
-            # A malha fina decide entre as duas buscas, priorizando doses concluídas.
-            result=max(result,evaluate(False),key=quality)
-        points,applied,trimmed,received=result
+        scores={}
+        def trial(limit):
+            results=[]
+            saturated=True
+            for preference in ([True,False] if self.prioritize_completion and due and limit else [False]):
+                # Se a busca inicial esgotou as posições, limites maiores repetem a busca.
+                points,exhausted=self.choose(limit,excluded,reference.balance,reference.age,due,preference,scores)
+                saturated = saturated and exhausted
+                results.append(evaluate_points(points))
+            return max(results,key=quality), saturated
+
+        if automatic:
+            variants={0: ((0,0.),[],0.)}
+            due_order=sorted(due)
+            for limit in range(1,remaining_stops+1) if due else ():
+                (points,_,trimmed,_), saturated=trial(limit)
+                for score,stops in validator.practical_routes(points,due_order):
+                    count=len(stops)
+                    if count not in variants or score>variants[count][0]:
+                        variants[count]=(score,stops,trimmed)
+                if saturated:
+                    break
+            best=max(entry[0] for entry in variants.values())
+            count=min(n for n,(score,_,_) in variants.items()
+                      if score[0]==best[0] and score[1]>=RETAIN_USEFUL_SHARE*best[1])
+            _,selected,trimmed=variants[count]
+            points,applied,_,received=evaluate_points(selected)
+        else:
+            result,_=trial(remaining_stops)
+            points,applied,trimmed,received=result
         ordered=[];x,y=self.map['width']/2,self.map['height']
         while points:
             nearest=min(points,key=lambda p:(p['x']-x)**2+(p['y']-y)**2)
@@ -258,7 +362,7 @@ class PlantPlanner(Planner):
                 'pending_l':round(wanted-useful,1),'required_l':round(wanted,1),
                 'reports':reports,'due_count':len(due),'empty_areas':[t.get('treeNo') for t in self.enabled if not validator.indices[t['id']]],
                 'cell_size':self.step,'validation_cell_size':validator.step,'config':self.config,
-                'algorithm':ALGORITHM_VERSION if self.prioritize_completion else PREVIOUS_ALGORITHM_VERSION,
+                'algorithm':ALGORITHM_VERSION if automatic else (COMPLETE_DOSE_VERSION if self.prioritize_completion else PREVIOUS_ALGORITHM_VERSION),
                 'mode':'nine','max_stops':max_stops,
                 'remaining_stops':remaining_stops,'completed_stops':len(completed),'concentration_limit':CONCENTRATION,
                 'peak_cycle_ratio':round(max((applied[k]/v for k,v in enumerate(validator.cycle_depth) if v>0),default=0),3),
@@ -270,7 +374,8 @@ class PlantPlanner(Planner):
 
 
 def build_limited(mapped,plants,overrides,events,records,efficiency,requested,today,skipped_dates,
-                  max_stops=DEFAULT_MAX_STOPS,assume_completed_from=None,complete_dose_from=None):
+                  max_stops=DEFAULT_MAX_STOPS,assume_completed_from=None,complete_dose_from=None,
+                  variable_stops_from=None,day_limits=None):
     max_stops=validate_max_stops(max_stops)
     if mapped['irrigation'].get('distribution')!='uniform':
         raise ValueError('O modo com limite de pontos requer distribuição uniforme do aspersor.')
@@ -309,7 +414,10 @@ def build_limited(mapped,plants,overrides,events,records,efficiency,requested,to
         for r in completed:
             for m in models:m.water([r['point']],r['config'],r['flow'])
         if day>=planning_start:
-            plan=model.solve_limited(validator,completed,max_stops)
+            override=(day_limits or {}).get(key)
+            plan=model.solve_limited(validator,completed,override if override is not None else max_stops,
+                                     automatic=variable_stops_from is not None and day>=variable_stops_from)
+            plan['day_limit']=override
             assumed=bool(assume_completed_from and assume_completed_from<=day<today
                          and key not in skipped_dates and not rain_full)
             if day==requested:

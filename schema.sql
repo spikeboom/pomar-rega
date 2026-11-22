@@ -69,3 +69,8 @@ CREATE TABLE IF NOT EXISTS sprinkler_corrections (
  undone_at TEXT
 );
 CREATE INDEX IF NOT EXISTS sprinkler_corrections_date ON sprinkler_corrections(date, id);
+
+CREATE TABLE IF NOT EXISTS route_day_limits (
+    date TEXT PRIMARY KEY,
+    max_stops INTEGER NOT NULL CHECK(max_stops BETWEEN 1 AND 50)
+);

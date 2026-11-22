@@ -49,8 +49,9 @@ def initialize():
         db.execute('INSERT OR IGNORE INTO project_documents(key, content) VALUES(?,?)',
                    ('route_policy',json.dumps({'assume_completed_from':today,'complete_dose_from':today})))
         policy = planner_api.route_policy(db)
-        if 'complete_dose_from' not in policy:
-            policy['complete_dose_from'] = today
+        if 'complete_dose_from' not in policy or 'variable_stops_from' not in policy:
+            policy.setdefault('complete_dose_from', today)
+            policy.setdefault('variable_stops_from', today)
             db.execute("UPDATE project_documents SET content=?,revision=revision+1 WHERE key='route_policy'",
                        (json.dumps(policy),))
         existing_map=db.execute("SELECT content FROM project_documents WHERE key='map'").fetchone()
