@@ -52,8 +52,10 @@ class MapTests(unittest.TestCase):
         self.assertEqual(len(trees), 21)
         self.assertTrue(all(i['species'] == 'Bananeira' for i in trees[:13]))
         self.assertEqual(trees[14]['species'], 'Abacateiro')
-        self.assertEqual(trees[20]['species'], 'Não identificada')
-        self.assertEqual(trees[20]['size'], 'Semelhante à mangueira')
+        self.assertEqual(trees[15]['species'], 'Pitanga')
+        self.assertEqual(trees[17]['species'], 'Acerola')
+        self.assertEqual(trees[20]['species'], 'Mangueira')
+        self.assertEqual(trees[20]['size'], 'Alto')
         trees[0]['condition'] = 'toco'
         trees[0]['locked'] = True
         self.assertEqual(self.request('/api/map', data)[0], 200)

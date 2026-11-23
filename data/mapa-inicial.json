@@ -249,7 +249,7 @@
     {
       "id": "c15",
       "type": "circle",
-      "name": "16 · Não identificada",
+      "name": "16 · Pitanga",
       "x": 9.617391304347827,
       "y": 8.660833333333333,
       "w": 0.45,
@@ -258,7 +258,7 @@
       "color": "#92b57a",
       "treeNo": 16,
       "category": "arvore",
-      "species": "Não identificada",
+      "species": "Pitanga",
       "condition": "nao_informada",
       "size": "Semelhante à goiabeira"
     },
@@ -281,7 +281,7 @@
     {
       "id": "c17",
       "type": "circle",
-      "name": "18 · Não identificada",
+      "name": "18 · Acerola",
       "x": 8.293478260869565,
       "y": 9.848333333333333,
       "w": 0.45,
@@ -290,7 +290,7 @@
       "color": "#92b57a",
       "treeNo": 18,
       "category": "arvore",
-      "species": "Não identificada",
+      "species": "Acerola",
       "condition": "nao_informada",
       "size": "Semelhante à goiabeira"
     },
@@ -329,7 +329,7 @@
     {
       "id": "c20",
       "type": "circle",
-      "name": "21 · Não identificada",
+      "name": "21 · Mangueira alta",
       "x": 9.130434782608695,
       "y": 17.2425,
       "w": 0.45,
@@ -338,9 +338,9 @@
       "color": "#92b57a",
       "treeNo": 21,
       "category": "arvore",
-      "species": "Não identificada",
+      "species": "Mangueira",
       "condition": "nao_informada",
-      "size": "Semelhante à mangueira"
+      "size": "Alto"
     },
     {
       "id": "r1",

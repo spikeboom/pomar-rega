@@ -332,10 +332,12 @@ sem servidor, e guarda suas próprias edições no navegador.
 | 1–13 | Bananeira | Algumas são tocos, ainda sem números informados |
 | 14 | Palmeira não identificada | Baixa |
 | 15 | Abacateiro | Enorme |
-| 16, 17, 18 | Não identificadas | Semelhante à goiabeira |
+| 16 | Pitanga | Semelhante à goiabeira |
+| 17 | Não identificada | Semelhante à goiabeira |
+| 18 | Acerola | Semelhante à goiabeira |
 | 19 | Goiabeira | Referência de porte para 16–18 |
 | 20 | Limoeiro | Porte ainda não informado |
-| 21 | Não identificada | Semelhante à mangueira; não identificada como mangueira |
+| 21 | Mangueira | Alta |
 
 O painel tem **Espécie / identificação**, **Condição** (não informada, viva ou toco)
 e **Porte observado**. A condição de toco mantém a espécie. As 1–13 começaram com
