@@ -329,7 +329,7 @@
     {
       "id": "c20",
       "type": "circle",
-      "name": "21 · Mangueira alta",
+      "name": "21 · Abacateiro alto",
       "x": 9.130434782608695,
       "y": 17.2425,
       "w": 0.45,
@@ -338,7 +338,7 @@
       "color": "#92b57a",
       "treeNo": 21,
       "category": "arvore",
-      "species": "Mangueira",
+      "species": "Abacateiro",
       "condition": "nao_informada",
       "size": "Alto"
     },

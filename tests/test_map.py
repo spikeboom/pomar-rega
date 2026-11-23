@@ -54,7 +54,8 @@ class MapTests(unittest.TestCase):
         self.assertEqual(trees[14]['species'], 'Abacateiro')
         self.assertEqual(trees[15]['species'], 'Pitanga')
         self.assertEqual(trees[17]['species'], 'Acerola')
-        self.assertEqual(trees[20]['species'], 'Mangueira')
+        self.assertEqual(trees[20]['species'], 'Abacateiro')
+        self.assertEqual(trees[20]['name'], '21 · Abacateiro alto')
         self.assertEqual(trees[20]['size'], 'Alto')
         trees[0]['condition'] = 'toco'
         trees[0]['locked'] = True
