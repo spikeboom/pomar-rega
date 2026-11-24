@@ -329,19 +329,19 @@ sem servidor, e guarda suas próprias edições no navegador.
 
 | Número | Identificação | Porte / observação |
 |---|---|---|
-| 1–13 | Bananeira | Algumas são tocos, ainda sem números informados |
+| 1–13 | Bananeira | Nº 2, 4, 7 e 11 são tocos sem folhas |
 | 14 | Palmeira não identificada | Baixa |
 | 15 | Abacateiro | Enorme |
 | 16 | Pitanga | Semelhante à goiabeira |
-| 17 | Não identificada | Semelhante à goiabeira |
+| 17 | Bergamota | Semelhante à goiabeira |
 | 18 | Acerola | Semelhante à goiabeira |
 | 19 | Goiabeira | Referência de porte para 16–18 |
 | 20 | Limoeiro | Porte ainda não informado |
 | 21 | Abacateiro | Alto |
 
 O painel tem **Espécie / identificação**, **Condição** (não informada, viva ou toco)
-e **Porte observado**. A condição de toco mantém a espécie. As 1–13 começaram com
-condição não informada: não foram adivinhados os números que são tocos.
+e **Porte observado**. A condição de toco mantém a espécie e deixa a planta fora
+do roteiro por padrão. A opção **Incluir**, nas metas por árvore, permite incluí-la.
 Os círculos representam árvores e seu tamanho é um símbolo, não copa ou raízes medidas.
 A numeração original 1–21 permanece; novas árvores recebem novos números.
 

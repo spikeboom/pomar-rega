@@ -56,7 +56,8 @@ def targets_for(map_data, plants, overrides):
         species = tree.get('species', '')
         reference = species if species in profiles else 'Abacateiro' if tree.get('treeNo') == 21 else 'Goiabeira'
         p = profiles.get(reference, {'volume_l':100, 'interval_days':3, 'area_m2':6})
-        values = {'volume_l':p['volume_l'], 'interval_days':p['interval_days'], 'area_m2':p['area_m2'], 'enabled':True}
+        values = {'volume_l':p['volume_l'], 'interval_days':p['interval_days'], 'area_m2':p['area_m2'],
+                  'enabled':tree.get('condition') != 'toco'}
         if tree.get('treeNo') == 14:
             values.update(volume_l=60, interval_days=3, area_m2=3)
         values.update(overrides.get(tree['id'], {}))

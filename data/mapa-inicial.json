@@ -35,7 +35,7 @@
       "treeNo": 2,
       "category": "arvore",
       "species": "Bananeira",
-      "condition": "nao_informada",
+      "condition": "toco",
       "size": "Não informado"
     },
     {
@@ -67,7 +67,7 @@
       "treeNo": 4,
       "category": "arvore",
       "species": "Bananeira",
-      "condition": "nao_informada",
+      "condition": "toco",
       "size": "Não informado"
     },
     {
@@ -115,7 +115,7 @@
       "treeNo": 7,
       "category": "arvore",
       "species": "Bananeira",
-      "condition": "nao_informada",
+      "condition": "toco",
       "size": "Não informado"
     },
     {
@@ -179,7 +179,7 @@
       "treeNo": 11,
       "category": "arvore",
       "species": "Bananeira",
-      "condition": "nao_informada",
+      "condition": "toco",
       "size": "Não informado"
     },
     {
@@ -265,7 +265,7 @@
     {
       "id": "c16",
       "type": "circle",
-      "name": "17 · Não identificada",
+      "name": "17 · Bergamota",
       "x": 3.2717391304347827,
       "y": 9.959166666666667,
       "w": 0.45,
@@ -274,7 +274,7 @@
       "color": "#92b57a",
       "treeNo": 17,
       "category": "arvore",
-      "species": "Não identificada",
+      "species": "Bergamota",
       "condition": "nao_informada",
       "size": "Semelhante à goiabeira"
     },
