@@ -1,5 +1,5 @@
 @startuml
-' Um único diagrama do comportamento implementado, revisto em 18/11/2026.
+' Um único diagrama do comportamento implementado, revisto em 24/11/2026.
 ' Fontes: planner.py, limited_planner.py, spatial_optimizer.py,
 ' planner_api.py, day_corrections.py e static/route.js.
 ' O exemplo é uma fotografia do cálculo em 10/11/2026, não uma prescrição.
@@ -46,7 +46,7 @@ partition "1 · Entradas e representação do quintal" {
     Fora de R: zero. Nas interseções, somar
     a água de todas as paradas que atingem o solo.
   end note
-  :Ancorar início na menor data entre hoje,\nconsulta e ativação da regra automática, se houver\nReconstruir desde 61 dias antes dessa referência\nInicializar déficit em uma dose, limitado a um ciclo;
+  :Ancorar início na menor data entre hoje e a consulta\nReconstruir desde 61 dias antes dessa referência\nInicializar déficit em uma dose, limitado a um ciclo;
   note right
     O estado inicial representa umidade desconhecida.
     Não prova que o solo estava seco.
@@ -134,21 +134,21 @@ while (Há dia a processar até a data consultada?) is (sim)
     else (precisa avançar até a consulta)
       partition "5 · Passagem para o dia seguinte" {
         if («Não reguei» OU «Choveu»?) then (sim)
-          :Não aplicar roteiro presumido\n«Não reguei» mantém a falta; «Choveu» já zerou o saldo\nCom ambas marcadas, a reposição pela chuva prevalece;
+          :Manter o saldo dos registros\n«Choveu» repõe o ciclo; «Não reguei» pula o roteiro;
         else (sem exceção)
-          :Aplicar à simulação apenas as paradas RESTANTES\nDia encerrado desde a ativação: execução presumida\nHoje e dias futuros: hipótese da projeção;
+          :Simular o efeito das paradas restantes\nsomente na projeção de datas futuras;
           note right
-            Confirmadas já foram aplicadas antes:
-            não entram uma segunda vez.
-            Presunção não cria registros de execução.
-            Reconstrói posições e tempos com parâmetros atuais.
+            A projeção parte do saldo após as confirmações.
+            Ao chegar a data, o cálculo volta a usar
+            as paradas confirmadas, as regas manuais
+            e a chuva registrada.
           end note
         endif
         :Levar o saldo residual e as pendências ao próximo dia\nO avanço seguinte acrescentará D/I, limitado a D\nO novo dia terá novamente até N paradas;
       }
     endif
   else (inicialização anterior ao planejamento)
-    :Usar somente a evolução diária e registros existentes\nSem preencher esses dias com roteiros presumidos;
+    :Atualizar o saldo com a evolução diária\nusando apenas os registros existentes;
   endif
   :Avançar a data;
 endwhile (não)

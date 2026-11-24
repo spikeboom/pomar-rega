@@ -198,7 +198,7 @@ class Planner:
 
 
 def build_plan(map_data, plants, overrides, events, records, rain_efficiency, requested, today=None,
-               skipped_dates=(), mode='uniform', max_stops=None, assume_completed_from=None, complete_dose_from=None, variable_stops_from=None, day_limits=None, group_stops_from=None):
+               skipped_dates=(), mode='uniform', max_stops=None, complete_dose_from=None, variable_stops_from=None, day_limits=None, group_stops_from=None):
     today=today or date.today()
     if requested < date(2000,1,1) or requested > today+timedelta(days=60):
         raise ValueError('Escolha uma data desde 2000 até os próximos 60 dias.')
@@ -207,7 +207,7 @@ def build_plan(map_data, plants, overrides, events, records, rain_efficiency, re
     if mode=='nine':
         from limited_planner import build_limited, DEFAULT_MAX_STOPS
         return build_limited(map_data,plants,overrides,events,records,rain_efficiency,requested,today,set(skipped_dates),
-                             DEFAULT_MAX_STOPS if max_stops is None else max_stops,assume_completed_from,complete_dose_from,
+                             DEFAULT_MAX_STOPS if max_stops is None else max_stops,complete_dose_from,
                              variable_stops_from,day_limits,group_stops_from)
     skipped_dates=set(skipped_dates)
     targets=targets_for(map_data, plants, overrides)
@@ -215,11 +215,8 @@ def build_plan(map_data, plants, overrides, events, records, rain_efficiency, re
     validator=Planner(map_data,targets,resolution=.1,candidates=False)
     models=[model,validator]
     # Mais que o maior intervalo permitido: eventos mais antigos já perderam crédito no saldo limitado.
-    planning_start=min(today,requested,assume_completed_from) if assume_completed_from else min(today,requested)
-    # A referência inicial não desliza com a virada do dia: preserva a sequência
-    # dos ciclos presumidos, mesmo depois de 61 dias desde a ativação.
+    planning_start=min(today,requested)
     first=planning_start-timedelta(days=61)
-    assumed_days=[]
     by_date={}
     for e in events:
         by_date.setdefault(e['date'],[]).append(e)
@@ -252,17 +249,11 @@ def build_plan(map_data, plants, overrides, events, records, rain_efficiency, re
                 m.water([r['point']],r['config'],r['flow'])
         if day>=planning_start:
             plan=model.solve(validator=validator)
-            assumed=bool(assume_completed_from and assume_completed_from<=day<today
-                         and day.isoformat() not in skipped_dates and not rain_full)
             if day==requested:
                 plan.update(date=day.isoformat(),targets=targets,map=map_data,mode='uniform',
                             forecast=day>today,historical=day<today,unknown_rain=unknown_rain,
-                            completed=done.get(day.isoformat(),[]),assumed_completed=assumed,
-                            assumed_days=assumed_days)
+                            completed=done.get(day.isoformat(),[]))
                 return plan
             if day.isoformat() not in skipped_dates and not rain_full:
                 for m in models:m.water(plan['points'],model.config,model.flow)
-                if assumed and plan['points']:
-                    assumed_days.append({'date':day.isoformat(),'points':len(plan['points']),
-                                         'minutes':plan['minutes'],'liters':plan['liters']})
         day+=timedelta(days=1)

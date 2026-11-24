@@ -393,7 +393,7 @@ class PlantPlanner(Planner):
 
 
 def build_limited(mapped,plants,overrides,events,records,efficiency,requested,today,skipped_dates,
-                  max_stops=DEFAULT_MAX_STOPS,assume_completed_from=None,complete_dose_from=None,
+                  max_stops=DEFAULT_MAX_STOPS,complete_dose_from=None,
                   variable_stops_from=None,day_limits=None,group_stops_from=None):
     max_stops=validate_max_stops(max_stops)
     if mapped['irrigation'].get('distribution')!='uniform':
@@ -402,11 +402,8 @@ def build_limited(mapped,plants,overrides,events,records,efficiency,requested,to
     model=PlantPlanner(mapped,targets)
     validator=PlantPlanner(mapped,targets,resolution=.1,candidates=False)
     models=[model,validator]
-    planning_start=min(today,requested,assume_completed_from) if assume_completed_from else min(today,requested)
-    # A referência inicial não desliza com a virada do dia: preserva a sequência
-    # dos ciclos presumidos, mesmo depois de 61 dias desde a ativação.
+    planning_start=min(today,requested)
     first=planning_start-timedelta(days=61)
-    assumed_days=[]
     by_day={};done={}
     for e in events:by_day.setdefault(e['date'],[]).append(e)
     for r in records:done.setdefault(r['date'],[]).append(r)
@@ -460,7 +457,7 @@ def build_limited(mapped,plants,overrides,events,records,efficiency,requested,to
                 plan = separate
             if group_stops:
                 next_key = (day+timedelta(days=1)).isoformat()
-                can_group = (carried is None and plan['points'] and not rain_full and key not in skipped_dates
+                can_group = (day>=today and carried is None and plan['points'] and not rain_full and key not in skipped_dates
                              and next_key not in skipped_dates and not by_day.get(next_key))
                 if can_group or (reference_models is not None and day<requested):
                     reference_models = forecast_after(sources, separate['points'])
@@ -473,16 +470,10 @@ def build_limited(mapped,plants,overrides,events,records,efficiency,requested,to
                         model, validator, completed, plan, reference_plan, key, next_key)
                 plan['algorithm'] = ALGORITHM_VERSION
             plan['day_limit']=override
-            assumed=bool(assume_completed_from and assume_completed_from<=day<today
-                         and key not in skipped_dates and not rain_full)
             if day==requested:
                 plan.update(date=key,targets=targets,map=mapped,forecast=day>today,
-                            historical=day<today,unknown_rain=unknown,completed=completed,
-                            assumed_completed=assumed,assumed_days=assumed_days)
+                            historical=day<today,unknown_rain=unknown,completed=completed)
                 return plan
             if key not in skipped_dates and not rain_full:
                 for m in models:m.water(plan['points'],model.config,model.flow)
-                if assumed and plan['points']:
-                    assumed_days.append({'date':key,'points':len(plan['points']),
-                                         'minutes':plan['minutes'],'liters':plan['liters']})
         day+=timedelta(days=1)

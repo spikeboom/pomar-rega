@@ -46,15 +46,15 @@ def initialize():
         seed = validate_map(json.loads((ROOT / 'data' / 'mapa-inicial.json').read_text()))
         db.execute('INSERT OR IGNORE INTO project_documents(key, content) VALUES(?,?)', ('map', json.dumps(seed, ensure_ascii=False)))
         today = date.today().isoformat()
+        policy_defaults = dict.fromkeys(('complete_dose_from', 'variable_stops_from', 'group_stops_from'), today)
         db.execute('INSERT OR IGNORE INTO project_documents(key, content) VALUES(?,?)',
-                   ('route_policy',json.dumps({'assume_completed_from':today,'complete_dose_from':today})))
+                   ('route_policy',json.dumps(policy_defaults)))
         policy = planner_api.route_policy(db)
-        if any(key not in policy for key in ('complete_dose_from', 'variable_stops_from', 'group_stops_from')):
-            policy.setdefault('complete_dose_from', today)
-            policy.setdefault('variable_stops_from', today)
-            policy.setdefault('group_stops_from', today)
+        updated_policy = policy_defaults | policy
+        updated_policy.pop('assume_completed_from', None)
+        if updated_policy != policy:
             db.execute("UPDATE project_documents SET content=?,revision=revision+1 WHERE key='route_policy'",
-                       (json.dumps(policy),))
+                       (json.dumps(updated_policy),))
         existing_map=db.execute("SELECT content FROM project_documents WHERE key='map'").fetchone()
         previous=json.loads(existing_map['content'])
         normalized=validate_map(json.loads(existing_map['content']))

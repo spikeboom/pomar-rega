@@ -39,9 +39,8 @@ de cada data. Quando a mesma posição aparece nos dois, testa reunir os minutos
 em uma visita hoje ou amanhã. A comparação inclui todas as árvores alcançadas,
 o crédito útil individual nos dois dias e as doses que precisam ser concluídas
 até cada dia. O solo e o aproveitamento de cada parada são verificados novamente.
-O roteiro informa a posição e a data escolhida. Uma visita agrupada para amanhã
-é mantida nessa data. Marcações de chuva, dias sem rega e execuções diferentes
-das previstas entram no recálculo.
+O roteiro informa a posição e a data escolhida. Quando chega o dia da visita,
+o roteiro é recalculado com as confirmações e os demais registros feitos até então.
 
 **Raio (cm)** fica disponível nos dois modos. Digite a distância do aspersor até a
 borda molhada (10 a 2000 cm) e pressione Enter ou saia do campo: o valor é salvo no
@@ -59,7 +58,7 @@ duas casas decimais, preservando a precisão salva até uma alteração explíci
 A calibração do calendário manual é independente. A medição original de 10 L em
 53 s foi feita **na torneira**, e não comprova a vazão na ponta dos 30 m de mangueira.
 O valor existente é preservado até o usuário informar outro; nenhuma perda é
-aplicada automaticamente. Regas presumidas são reconstruídas com a vazão atual.
+aplicada automaticamente. Projeções usam a vazão atual.
 
 ### Corrigir os parâmetros das paradas já confirmadas
 
@@ -96,11 +95,8 @@ adiar a próxima rega. Cada árvore tem dose e intervalo editáveis.
 
 A data de ativação dessa regra fica em `route_policy.complete_dose_from`. Os dias
 anteriores são reconstruídos com o cálculo anterior (limiar inicial de 90%). Regas
-confirmadas entram imediatamente no saldo. Desde a ativação da regra automática, roteiros de dias já
-encerrados também são considerados realizados, exceto quando marcados “Não reguei”.
-“Choveu” repõe todos os ciclos e impede somar um aspersor presumido naquele dia.
-Se ambas as marcações existirem, a chuva continua valendo. Chuva medida usa sua
-quantidade efetiva, em vez da referência de ciclo completo.
+confirmadas entram imediatamente no saldo. “Choveu” repõe todos os ciclos.
+Chuva medida usa sua quantidade efetiva.
 
 As paradas confirmadas permanecem em **Ordem das paradas** e no mapa, marcadas
 como realizadas (✓), com os minutos e o raio usados e um botão para desfazer.
@@ -110,9 +106,8 @@ restante; exibir os registros não reaplica água nem consome uma segunda parada
 
 O limite escolhido inclui **todas as paradas já confirmadas naquele dia**, inclusive
 as feitas no modo original. Com padrão 9, confirmar uma deixa no máximo oito restantes;
-recalcular não renova o limite. O saldo não atendido segue adiante. Sem confirmação,
-visualizar o plano de hoje não abate o saldo imediatamente; o roteiro é presumido
-realizado depois que o dia termina. Reduzir o limite abaixo do que já foi realizado
+recalcular não renova o limite. O saldo não atendido segue adiante. As paradas
+sugeridas só abatem o saldo quando são confirmadas. Reduzir o limite abaixo do que já foi realizado
 preserva os registros e deixa zero pontos disponíveis naquele dia. A mudança invalida
 roteiros anteriores para evitar confirmações com uma configuração desatualizada.
 Não há garantia de que o limite escolhido consiga
@@ -160,29 +155,17 @@ o limite local numa malha mais fina. Não é um corte dos primeiros pontos de
 um roteiro maior e não garante ótimo global. O raio e a vazão salvos no mapa são
 usados nos dois modos. A versão anterior está preservada em `data/antes-modo-nove-*`.
 
-## Regra automática ao encerrar o dia
+## Saldo ao mudar de dia
 
-No Calendário do aspersor, a ausência de marcações passa a significar **roteiro
-realizado ao encerrar o dia**. A data inicial fica salva uma única vez em
-`project_documents`, chave `route_policy`, campo `assume_completed_from`. Dias
-anteriores à ativação preservam a regra antiga; não são preenchidos retroativamente.
+O saldo de cada dia usa as paradas confirmadas, as regas manuais e a chuva
+registrada. Se você confirmar parte do roteiro, só a água dessas paradas é
+creditada e a pendência segue para os dias seguintes. O histórico é recalculado
+com base nos registros existentes.
 
-A ordem é: “Choveu” repõe o ciclo de todas as plantas; “Não reguei” impede a
-aspersão presumida; sem essas marcações, a contribuição do roteiro restante é
-aplicada ao saldo do dia seguinte. Regas confirmadas são aplicadas primeiro e
-consomem a quantidade de pontos disponível, evitando crédito duplicado. Cumprir um
-roteiro parcial não significa repor todas as plantas: o saldo ainda faltante segue
-para os próximos dias. Marcar/desmarcar dias anteriores desfaz/restaura essa hipótese.
-
-A rega presumida é uma reconstrução do modelo com mapa, metas, modo e limite de
-pontos atuais; não é uma lista arquivada das posições realmente usadas. Não cria
-eventos confirmados nem litros medidos. A consulta do passado identifica o roteiro
-como **presumido** e mantém os registros explícitos separados. O sistema funciona
-mesmo se estiver fechado à meia-noite; calcula a regra ao reabrir. Com a página
-aberta, confere a mudança de dia a cada minuto e ao voltar à janela.
-
-Essa regra é do calendário do aspersor; o calendário manual antigo continua baseado
-nos registros explícitos e não recebe eventos fictícios.
+Ao consultar uma data futura, a projeção supõe que as paradas restantes, a
+partir de hoje, serão realizadas. Quando a data chega, o cálculo usa os registros
+feitos até então. Com a página aberta, a data é conferida a cada minuto e ao
+voltar à janela.
 
 ## Marcações por dia e consulta do passado
 
@@ -193,9 +176,9 @@ Datas desde 01/01/2000 podem ser consultadas; o futuro continua limitado a 60 di
   as árvores naquela data e recalcula as próximas regas. É uma referência escolhida
   pelo usuário para chuva suficiente, sem inventar milímetros ou litros. A chuva
   fica em `events` com `basis=rain_cycle_reference` e `amount=NULL`.
-- **Não reguei**: registra que não houve rega manual/aspersão no dia. Preserva o
-  déficit e impede a rega presumida, tanto na consulta do passado quanto na projeção.
-  A marcação fica em `unwatered_days`, incluída no backup SQL.
+- **Não reguei**: registra que não houve rega manual ou aspersão no dia. Na
+  projeção, o cálculo pula as sugestões desse dia. A marcação fica em
+  `unwatered_days`, incluída no backup SQL.
 - As opções são independentes: ambas podem estar marcadas quando apenas a chuva
   regou o quintal. Salva ao marcar; desmarcar desfaz e recalcula.
 
@@ -204,11 +187,9 @@ na mesma data. Os registros reais são preservados; uma correção exige desfaze
 registro incorreto. Dias futuros não aceitam marcações de acontecimentos.
 
 A consulta de uma data passada reconstrói o saldo com os eventos até aquela data,
-usando mapa e metas atuais. Após a ativação, dias encerrados sem exceções exibem
-o roteiro **presumido realizado**. Nas datas antigas ou marcadas “Não reguei”,
-o roteiro é apenas referência. As regas explicitamente
-registradas aparecem em “Registros deste dia”. Não há confirmação de uma parada
-reconstruída do passado; as marcações de chuva e de dia sem rega podem ser corrigidas.
+usando mapa e metas atuais. As paradas sugeridas ficam como referência. As regas
+registradas aparecem em “Registros deste dia”. As marcações de chuva e de dia sem
+rega podem ser corrigidas.
 
 Chuvas antigas sem medição (`rain_observation`) mantêm seu significado anterior,
 sem crédito numérico, até o usuário escolher considerá-las rega completa. Uma chuva

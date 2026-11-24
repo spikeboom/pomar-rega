@@ -113,8 +113,11 @@ class DayCorrectionTests(unittest.TestCase):
                 preview=self.build(tomorrow,mode)
                 with patch('planner_api.date',Tomorrow),patch('planner.date',Tomorrow):
                     arrived=self.build(tomorrow,mode)
-                self.assertEqual(preview['points'],arrived['points'])
-                self.assertEqual(preview['reports'],arrived['reports'])
+                # Na projeção, a parada complementar cobre a dose pendente.
+                # Ao chegar o dia, só a parada confirmada e corrigida entra no saldo.
+                self.assertEqual(preview['due_count'],0)
+                self.assertEqual(arrived['due_count'],1)
+                self.assertTrue(arrived['points'])
         original=json.loads(next(iter(self.original.values()))['content'])
         corrected=json.loads(next(iter(self.rows().values()))['content'])
         self.assertEqual(original['point'],corrected['point'])

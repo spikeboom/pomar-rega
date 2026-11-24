@@ -17,7 +17,7 @@ def route_preferences(db):
 
 def route_policy(db):
     row=db.execute("SELECT content FROM project_documents WHERE key='route_policy'").fetchone()
-    return json.loads(row['content']) if row else {'assume_completed_from':None}
+    return json.loads(row['content']) if row else {}
 
 
 def basis_token(db):
@@ -149,7 +149,6 @@ def post(route, payload, db, number):
         day_limits=dict(db.execute('SELECT date,max_stops FROM route_day_limits'))
         plan=build_plan(mapped,plants,overrides,events,records,efficiency,requested,skipped_dates=skipped_dates,
                         mode=payload.get('mode','uniform'),max_stops=preferences['max_stops'],
-                        assume_completed_from=date.fromisoformat(policy['assume_completed_from']) if policy['assume_completed_from'] else None,
                         complete_dose_from=date.fromisoformat(complete_dose_from) if complete_dose_from else None,
                         variable_stops_from=date.fromisoformat(policy['variable_stops_from']),day_limits=day_limits,
                         group_stops_from=date.fromisoformat(policy['group_stops_from']))

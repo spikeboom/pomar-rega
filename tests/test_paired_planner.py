@@ -64,12 +64,12 @@ class PairedStopTests(unittest.TestCase):
     def test_projection_uses_the_paired_day_and_respects_a_day_without_watering(self):
         def project(requested, today, skips=(), events=()):
             return build_limited(self.model.map, [], {}, events, [], .8, requested, today, set(skips),
-                                 max_stops=2, assume_completed_from=self.day,
+                                 max_stops=2,
                                  variable_stops_from=self.day, group_stops_from=self.day,
                                  day_limits={str(self.next_day):1})
 
         # A busca diária encontra a mesma posição nos dois dias. Verifica o
-        # fluxo completo de projeção, inclusive ao reabrir no segundo dia.
+        # fluxo completo de projeção e a chegada do segundo dia sem confirmação.
         with patch.object(PlantPlanner, 'choose', return_value=([self.point], True)):
             first = project(self.day, self.day)
             second = project(self.next_day, self.day)
@@ -77,7 +77,8 @@ class PairedStopTests(unittest.TestCase):
             self.assertEqual(first['points'][0]['minutes'], 8)
             self.assertEqual(second['points'], [])
             self.assertEqual(second['max_stops'], 1)
-            self.assertEqual(second['reports'], arrived['reports'])
+            self.assertTrue(arrived['points'])
+            self.assertNotEqual(second['reports'], arrived['reports'])
             skipped = project(self.day, self.day, skips=[str(self.next_day)])
             self.assertEqual(skipped['points'], [self.point])
             rain = [{'date':str(self.next_day), 'kind':'rain', 'basis':'rain_cycle_reference'}]
