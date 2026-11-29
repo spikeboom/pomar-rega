@@ -56,6 +56,7 @@ CREATE TABLE IF NOT EXISTS sprinkler_runs (
  id TEXT PRIMARY KEY, date TEXT NOT NULL, content TEXT NOT NULL,
  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+CREATE INDEX IF NOT EXISTS sprinkler_runs_date ON sprinkler_runs(date);
 CREATE TABLE IF NOT EXISTS sprinkler_done (
  id INTEGER PRIMARY KEY AUTOINCREMENT, run_id TEXT NOT NULL REFERENCES sprinkler_runs(id),
  point_id TEXT NOT NULL, date TEXT NOT NULL, content TEXT NOT NULL,

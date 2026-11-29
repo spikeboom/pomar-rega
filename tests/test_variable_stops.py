@@ -75,6 +75,61 @@ class VariableStopTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 self.post('day-limit', date=self.today, max_stops=bad)
 
+    def test_skipped_yesterday_offers_more_stops_until_a_day_limit_is_saved(self):
+        self.assertIsNone(self.build(self.today)['recovery_stop_limit'])
+        yesterday = (date.today() - timedelta(days=1)).isoformat()
+        self.post('day-status', date=yesterday, flag='no_water', enabled=True)
+        plan = self.build(self.today)
+        self.assertEqual(plan['recovery_stop_limit'], 8)
+        self.assertEqual(plan['max_stops'], 6)
+        self.assertIsNone(self.build(self.tomorrow)['recovery_stop_limit'])
+
+        self.post('day-limit', date=self.today, max_stops=plan['recovery_stop_limit'])
+        expanded = self.build(self.today)
+        self.assertEqual(expanded['max_stops'], 8)
+        self.assertIsNone(expanded['recovery_stop_limit'])
+        self.assertEqual(self.build(self.tomorrow)['max_stops'], 6)
+
+        self.post('day-limit', date=self.today, max_stops=None)
+        self.post('day-status', date=self.today, flag='rain_full', enabled=True)
+        self.assertIsNone(self.build(self.today)['recovery_stop_limit'])
+
+    def test_build_protects_yesterdays_deferred_stop_and_ignores_historical_queries(self):
+        yesterday = (date.today() - timedelta(days=1)).isoformat()
+        plan = {
+            'mode': 'nine', 'forecast': False, 'historical': False,
+            'map': orchard(), 'day_status': {'no_water': False},
+            'grouped_stops': [{'id': 'P0001', 'from': yesterday, 'to': self.today}],
+        }
+        with server.connect() as db:
+            db.executemany('INSERT INTO sprinkler_runs(id,date,content) VALUES(?,?,?)', [
+                ('original', yesterday, json.dumps(plan)),
+                ('skipped', yesterday, json.dumps(plan | {'day_status': {'no_water': True}, 'grouped_stops': []})),
+                ('historical', yesterday, json.dumps(plan | {'historical': True, 'grouped_stops': []})),
+            ])
+        with patch.object(planner_api, 'build_plan', wraps=planner_api.build_plan) as build:
+            self.build(self.today)
+            self.assertEqual(build.call_args.kwargs['protected_stops'], {'P0001'})
+
+    def test_partial_watering_yesterday_offers_more_stops(self):
+        yesterday = date.today() - timedelta(days=1)
+
+        class Yesterday(date):
+            @classmethod
+            def today(cls):
+                return yesterday
+
+        with server.connect() as db:
+            policy = dict.fromkeys(planner_api.route_policy(db), yesterday.isoformat())
+            db.execute("UPDATE project_documents SET content=? WHERE key='route_policy'", (json.dumps(policy),))
+        with patch.object(planner_api, 'date', Yesterday):
+            plan = self.build(yesterday.isoformat())
+            self.assertGreater(len(plan['points']), 1)
+            point = plan['points'][0]
+            self.post('confirm', run_id=plan['id'], point_id=point['id'], minutes=point['minutes'])
+
+        self.assertEqual(self.build(self.today)['recovery_stop_limit'], 8)
+
     def test_practical_routes_drop_short_redundant_and_unproductive_stops(self):
         m = orchard()
         model = PlantPlanner(m, targets_for(m, [], {}), resolution=.1, candidates=False)

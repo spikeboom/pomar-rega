@@ -36,3 +36,5 @@ body.route-view .topbar{display:none}body.route-view main{padding-top:14px}#rote
 .route-day-limit input{width:100%;margin:0;padding:6px}
 .route-day-limit button{padding:5px 9px}
 .route-day-limit[hidden],.route-day-limit button[hidden]{display:none}
+.route-recovery{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px}
+.route-recovery .button{padding:5px 9px}

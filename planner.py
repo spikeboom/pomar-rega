@@ -198,7 +198,8 @@ class Planner:
 
 
 def build_plan(map_data, plants, overrides, events, records, rain_efficiency, requested, today=None,
-               skipped_dates=(), mode='uniform', max_stops=None, complete_dose_from=None, variable_stops_from=None, day_limits=None, group_stops_from=None):
+               skipped_dates=(), mode='uniform', max_stops=None, complete_dose_from=None,
+               variable_stops_from=None, day_limits=None, group_stops_from=None, protected_stops=()):
     today=today or date.today()
     if requested < date(2000,1,1) or requested > today+timedelta(days=60):
         raise ValueError('Escolha uma data desde 2000 até os próximos 60 dias.')
@@ -208,7 +209,7 @@ def build_plan(map_data, plants, overrides, events, records, rain_efficiency, re
         from limited_planner import build_limited, DEFAULT_MAX_STOPS
         return build_limited(map_data,plants,overrides,events,records,rain_efficiency,requested,today,set(skipped_dates),
                              DEFAULT_MAX_STOPS if max_stops is None else max_stops,complete_dose_from,
-                             variable_stops_from,day_limits,group_stops_from)
+                             variable_stops_from,day_limits,group_stops_from,protected_stops)
     skipped_dates=set(skipped_dates)
     targets=targets_for(map_data, plants, overrides)
     model=Planner(map_data,targets)

@@ -21,10 +21,10 @@ class PairedStopTests(unittest.TestCase):
         self.day = date(2026, 11, 22)
         self.next_day = self.day + timedelta(days=1)
 
-    def group(self, today, tomorrow):
+    def group(self, today, tomorrow, protected_stops=()):
         plan = {'points':today, 'max_stops':2}
         return group_repeated_stops(self.model, self.soil, [], plan, {'points':tomorrow, 'max_stops':1},
-                                    str(self.day), str(self.next_day))
+                                    str(self.day), str(self.next_day), protected_stops)
 
     def test_can_bring_forward_shared_stop_without_losing_credit_for_either_tree(self):
         point = self.point
@@ -45,6 +45,9 @@ class PairedStopTests(unittest.TestCase):
         self.assertEqual(first['points'], [])
         expected = self.point | {'minutes':8.}
         self.assertEqual(second['points'], [expected])
+        protected_first, protected_second = self.group([self.point], [self.point], {self.point['id']})
+        self.assertEqual(protected_first['points'], [self.point])
+        self.assertIsNone(protected_second)
         self.soil.advance()
         self.soil.water([expected], self.model.config, self.model.flow)
         record = {'point':expected, 'config':self.model.config, 'flow':self.model.flow}

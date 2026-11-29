@@ -20,6 +20,9 @@ de modo não confirma nenhuma rega. O modelo original e suas regras foram preser
 digite um valor e clique em **Aplicar** para ajustar somente o dia selecionado.
 **Voltar ao automático** recupera o teto padrão. Cada parada já confirmada ocupa
 uma vaga. A projeção usa o roteiro de cada data para calcular o saldo da seguinte.
+Se ontem foi marcado como **Não reguei** ou teve rega registrada, e ainda
+sobram pendências de ontem no roteiro de hoje, aparece um botão para aumentar
+o teto de hoje em até duas paradas. Aceitar a oferta salva um ajuste só para hoje.
 
 A partir da ativação, o modo alternativo compara roteiros até o teto do dia.
 Entre os roteiros avaliados que completam o maior número de doses, escolhe a menor
@@ -41,6 +44,9 @@ o crédito útil individual nos dois dias e as doses que precisam ser concluída
 até cada dia. O solo e o aproveitamento de cada parada são verificados novamente.
 O roteiro informa a posição e a data escolhida. Quando chega o dia da visita,
 o roteiro é recalculado com as confirmações e os demais registros feitos até então.
+Se a posição que foi adiada para hoje continuar no roteiro, o agrupamento
+mantém a visita para hoje. O resumo mostra o tempo total do aspersor em horas
+e minutos. O total previsto soma as paradas confirmadas e as pendentes.
 
 **Raio (cm)** fica disponível nos dois modos. Digite a distância do aspersor até a
 borda molhada (10 a 2000 cm) e pressione Enter ou saia do campo: o valor é salvo no
@@ -84,7 +90,7 @@ banco e do backup SQL, com os conteúdos antes/depois e a data do desfazer. A cr
 da tabela é automática em bancos existentes, sem modificar os registros de rega.
 Roteiros calculados antes de uma alteração precisam ser recalculados.
 
-O modo alternativo (`limited_planner.py`, algoritmo `plant-v6-paired-stops`) acompanha
+O modo alternativo (`limited_planner.py`, algoritmo `plant-v7-paired-stops`) acompanha
 um saldo por árvore limitado a uma dose. Uma nova rega entra no roteiro quando o
 saldo acumula a dose cadastrada. A busca favorece completar a dose no mesmo dia,
 contando a água já aplicada, e dá mais peso às pendências antigas. Um saldo de até

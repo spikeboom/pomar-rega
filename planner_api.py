@@ -4,7 +4,10 @@ import uuid
 import hashlib
 from planner import build_plan
 from spatial_optimizer import ALGORITHM_VERSION
-from limited_planner import ALGORITHM_VERSION as LIMITED_VERSION, DEFAULT_MAX_STOPS, validate_max_stops
+from limited_planner import (
+    ALGORITHM_VERSION as LIMITED_VERSION, DEFAULT_MAX_STOPS, DOSE_TOLERANCE,
+    MAX_STOP_LIMIT, validate_max_stops,
+)
 from map_store import validate_map
 import day_corrections
 
@@ -40,6 +43,37 @@ def day_status(db, day):
             'rain_mm':rain['amount'] if rain else None,
             'no_water':bool(db.execute('SELECT 1 FROM unwatered_days WHERE date=?',(day,)).fetchone()),
             'has_watering':has_water}
+
+
+def stops_deferred_to_today(db, yesterday, today, mapped):
+    row = db.execute("""
+        SELECT content FROM sprinkler_runs
+        WHERE date=? AND json_extract(content, '$.mode')='nine'
+          AND json_extract(content, '$.historical')=0
+          AND json_extract(content, '$.forecast')=0
+          AND COALESCE(json_extract(content, '$.day_status.no_water'), 0)=0
+        ORDER BY rowid DESC LIMIT 1
+    """, (yesterday,)).fetchone()
+    if row is None:
+        return ()
+    previous = json.loads(row['content'])
+    if any(previous['map'][axis] != mapped[axis] for axis in ('width', 'height')):
+        return ()
+    return {move['id'] for move in previous.get('grouped_stops', [])
+            if move['from'] == yesterday and move['to'] == today}
+
+
+def recovery_stop_limit(plan, yesterday_status):
+    if (not (yesterday_status['no_water'] or yesterday_status['has_watering'])
+            or plan['day_limit'] is not None or plan['max_stops'] >= MAX_STOP_LIMIT
+            or plan['day_status']['no_water'] or plan['day_status']['rain_full']):
+        return None
+    doses = {target['id']: target['volume_l'] for target in plan['targets']}
+    if any(report['due'] and report['waiting_days'] > 1
+           and report['remaining_l'] > DOSE_TOLERANCE * doses[report['id']]
+           for report in plan['reports']):
+        return min(MAX_STOP_LIMIT, plan['max_stops'] + 2)
+    return None
 
 
 def post(route, payload, db, number):
@@ -133,6 +167,9 @@ def post(route, payload, db, number):
         return {'ok':True}
     if route == '/api/route/build':
         requested=date.fromisoformat(payload['date'])
+        today=date.today()
+        yesterday=(today-timedelta(days=1)).isoformat()
+        mode=payload.get('mode','uniform')
         basis=basis_token(db)
         row=db.execute("SELECT content,revision FROM project_documents WHERE key='map'").fetchone()
         mapped=json.loads(row['content'])
@@ -147,14 +184,19 @@ def post(route, payload, db, number):
         policy=route_policy(db)
         complete_dose_from=policy.get('complete_dose_from')
         day_limits=dict(db.execute('SELECT date,max_stops FROM route_day_limits'))
-        plan=build_plan(mapped,plants,overrides,events,records,efficiency,requested,skipped_dates=skipped_dates,
-                        mode=payload.get('mode','uniform'),max_stops=preferences['max_stops'],
+        protected_stops=(stops_deferred_to_today(db,yesterday,today.isoformat(),mapped)
+                         if mode=='nine' and requested>=today else ())
+        plan=build_plan(mapped,plants,overrides,events,records,efficiency,requested,today=today,
+                        skipped_dates=skipped_dates,mode=mode,max_stops=preferences['max_stops'],
                         complete_dose_from=date.fromisoformat(complete_dose_from) if complete_dose_from else None,
                         variable_stops_from=date.fromisoformat(policy['variable_stops_from']),day_limits=day_limits,
-                        group_stops_from=date.fromisoformat(policy['group_stops_from']))
+                        group_stops_from=date.fromisoformat(policy['group_stops_from']),
+                        protected_stops=protected_stops)
         plan['preferences']=preferences
         plan['policy']=policy
         plan['day_status']=day_status(db,requested.isoformat())
+        plan['recovery_stop_limit']=(recovery_stop_limit(plan,day_status(db,yesterday))
+                                     if mode=='nine' and requested==today else None)
         plan['day_correction']=day_corrections.status(db,requested.isoformat(),mapped['irrigation'])
         names={p['id']:p['name'] for p in plants}
         plan['manual_watering']=[e|{'plant_name':names.get(e['plant_id'],'Planta')} for e in events if e['date']==requested.isoformat() and e['kind']=='water']

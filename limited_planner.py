@@ -10,7 +10,7 @@ from planner import Planner, targets_for, density, inside
 from spatial_optimizer import verify_and_trim
 from paired_planner import fit_reference, forecast_after, group_repeated_stops, remaining_grouped_plan
 
-ALGORITHM_VERSION = 'plant-v6-paired-stops'
+ALGORITHM_VERSION = 'plant-v7-paired-stops'
 VARIABLE_STOPS_VERSION = 'plant-v5-variable-stops'
 COMPLETE_DOSE_VERSION = 'plant-v4-complete-dose'
 PREVIOUS_ALGORITHM_VERSION = 'plant-v3-assumed'
@@ -394,7 +394,7 @@ class PlantPlanner(Planner):
 
 def build_limited(mapped,plants,overrides,events,records,efficiency,requested,today,skipped_dates,
                   max_stops=DEFAULT_MAX_STOPS,complete_dose_from=None,
-                  variable_stops_from=None,day_limits=None,group_stops_from=None):
+                  variable_stops_from=None,day_limits=None,group_stops_from=None,protected_stops=()):
     max_stops=validate_max_stops(max_stops)
     if mapped['irrigation'].get('distribution')!='uniform':
         raise ValueError('O modo com limite de pontos requer distribuição uniforme do aspersor.')
@@ -467,7 +467,8 @@ def build_limited(mapped,plants,overrides,events,records,efficiency,requested,to
                     next_limit = (day_limits or {}).get(next_key, max_stops)
                     reference_plan = reference_models[0].solve_limited(reference_models[1], [], next_limit, automatic=True)
                     plan, paired_tomorrow = group_repeated_stops(
-                        model, validator, completed, plan, reference_plan, key, next_key)
+                        model, validator, completed, plan, reference_plan, key, next_key,
+                        protected_stops if day==today else ())
                 plan['algorithm'] = ALGORITHM_VERSION
             plan['day_limit']=override
             if day==requested:

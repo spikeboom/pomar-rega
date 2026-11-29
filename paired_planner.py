@@ -77,7 +77,8 @@ def fit_reference(model, validator, reference, plan):
     return model.describe_route(validator, [], plan['max_stops'], True, trial.due, trial.evaluation)
 
 
-def group_repeated_stops(model, validator, completed, today, tomorrow, date, next_date):
+def group_repeated_stops(model, validator, completed, today, tomorrow, date, next_date,
+                         protected_stops=()):
     routes = (today['points'], tomorrow['points'])
     common = {p['id'] for p in routes[0]} & {p['id'] for p in routes[1]}
     if not common:
@@ -92,6 +93,8 @@ def group_repeated_stops(model, validator, completed, today, tomorrow, date, nex
     for point_id in sorted(common):
         # Antecipar mantém o crédito mais cedo. Adiar pode abrir espaço no solo.
         for destination in (0, 1):
+            if destination == 1 and point_id in protected_stops:
+                continue
             source = 1 - destination
             removed = next(p for p in routes[source] if p['id'] == point_id)
             candidate = list(routes)
