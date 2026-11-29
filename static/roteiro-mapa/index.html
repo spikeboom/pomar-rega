@@ -8,6 +8,7 @@
 </head>
 <body id="route-map-only">
   <p id="route-map-status" role="status">Calculando o roteiro de hoje…</p>
+  <p id="route-map-remaining" role="status" hidden></p>
   <svg id="route-map" role="group" aria-label="Mapa de árvores e paradas de aspersão de hoje" style="display:none"></svg>
   <div id="route-map-actions" hidden>
     <button id="route-map-toggle" class="button light" type="button"></button>
@@ -20,6 +21,7 @@
     'use strict';
     var status = document.getElementById('route-map-status');
     var svg = document.getElementById('route-map');
+    var remaining = document.getElementById('route-map-remaining');
     var renderer = window.PomarRouteMap;
     var actions = document.getElementById('route-map-actions');
     var toggle = document.getElementById('route-map-toggle');
@@ -120,6 +122,12 @@
           return;
         }
         plan = updated;
+        var minutes = plan.day_status && (plan.day_status.no_water || plan.day_status.rain_full)
+          ? 0 : Math.round(plan.minutes * 100) / 100;
+        var hours = Math.floor(minutes / 60);
+        var rest = Number((minutes - hours * 60).toFixed(2)).toLocaleString('pt-BR');
+        remaining.textContent = 'Restam ' + (hours ? hours + ' h ' : '') + rest + ' min';
+        remaining.hidden = false;
         var match = previous && renderer.stops(plan).filter(function (stop) {
           return stop.point.id === previous.point.id && stop.point.x === previous.point.x &&
             stop.point.y === previous.point.y && Boolean(stop.record) !== Boolean(previous.record);
