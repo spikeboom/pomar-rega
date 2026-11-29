@@ -38,3 +38,8 @@ body.route-view .topbar{display:none}body.route-view main{padding-top:14px}#rote
 .route-day-limit[hidden],.route-day-limit button[hidden]{display:none}
 .route-recovery{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px}
 .route-recovery .button{padding:5px 9px}
+
+#route-map-actions:not([hidden]){position:fixed;bottom:12px;left:50%;transform:translateX(-50%);display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:6px 10px;width:max-content;max-width:calc(100% - 24px);padding:5px 8px;border-radius:8px;background:#fffefa;border:1px solid #dbe1d7}
+#route-map-toggle{padding:5px 9px;font-size:12px}
+#route-map-feedback{font-size:12px}
+#route-map-feedback:empty{display:none}

@@ -9,6 +9,10 @@
 <body id="route-map-only">
   <p id="route-map-status" role="status">Calculando o roteiro de hoje…</p>
   <svg id="route-map" role="group" aria-label="Mapa de árvores e paradas de aspersão de hoje" style="display:none"></svg>
+  <div id="route-map-actions" hidden>
+    <button id="route-map-toggle" class="button light" type="button"></button>
+    <span id="route-map-feedback" role="status"></span>
+  </div>
   <noscript>Ative o JavaScript do navegador para ver o mapa.</noscript>
   <script src="/route-map.js"></script>
   <script>
@@ -17,6 +21,10 @@
     var status = document.getElementById('route-map-status');
     var svg = document.getElementById('route-map');
     var renderer = window.PomarRouteMap;
+    var actions = document.getElementById('route-map-actions');
+    var toggle = document.getElementById('route-map-toggle');
+    var feedback = document.getElementById('route-map-feedback');
+    var plan, selectedStop, busy;
     if (!renderer) {
       status.textContent = 'O mapa não carregou. Atualize a página para tentar de novo.';
       return;
@@ -40,44 +48,108 @@
       if (window.localStorage.getItem('pomar-route-mode') === 'uniform') mode = 'uniform';
     } catch (error) { /* Some browsers block access to local storage. */ }
 
-    var request = new XMLHttpRequest();
-    request.open('POST', '/api/route/build', true);
-    request.setRequestHeader('Content-Type', 'application/json');
-    request.timeout = 90000;
-    function networkError() { status.textContent = 'O cálculo não respondeu. Atualize a página para tentar de novo.'; }
-    request.onerror = networkError;
-    request.ontimeout = networkError;
-    request.onload = function () {
-      try {
-        var plan = JSON.parse(request.responseText);
-        if (request.status !== 200) throw new Error(plan.error || 'Falha ao calcular o roteiro.');
-        var selectedTree;
-        function selectTree(report) {
-          selectedTree = report.id;
-          var markers = svg.querySelectorAll('[data-plant]');
-          for (var i = 0; i < markers.length; i++) {
-            markers[i].setAttribute('aria-pressed', String(markers[i].getAttribute('data-plant') === selectedTree));
-          }
-          var areas = svg.querySelectorAll('[data-tree-area]');
-          for (var j = 0; j < areas.length; j++) {
-            areas[j].setAttribute('class', areas[j].getAttribute('data-tree-area') === selectedTree ? 'selected-tree-area' : '');
-          }
+    function post(path, payload, complete) {
+      var request = new XMLHttpRequest();
+      request.open('POST', '/api/route/' + path, true);
+      request.setRequestHeader('Content-Type', 'application/json');
+      request.timeout = 90000;
+      request.onerror = request.ontimeout = function () {
+        complete('O servidor não respondeu.');
+      };
+      request.onload = function () {
+        var result;
+        try {
+          result = JSON.parse(request.responseText);
+        } catch (error) {
+          complete('Resposta inválida do servidor.');
+          return;
         }
-        function showMap(key, keyboard) {
-          renderer.draw(svg, plan, {
-            mapOnly: true, selectedStop: key, focusStop: keyboard,
-            coverageColor: plan.mode === 'nine' ? null : uniformColor,
-            selectStop: showMap, selectTree: selectTree
-          });
+        if (request.status !== 200) complete(result.error || 'Falha ao salvar ou calcular.');
+        else complete(null, result);
+      };
+      request.send(JSON.stringify(payload));
+    }
+
+    var selectedTree;
+    function selectTree(report) {
+      selectedTree = report.id;
+      var markers = svg.querySelectorAll('[data-plant]');
+      for (var i = 0; i < markers.length; i++) {
+        markers[i].setAttribute('aria-pressed', String(markers[i].getAttribute('data-plant') === selectedTree));
+      }
+      var areas = svg.querySelectorAll('[data-tree-area]');
+      for (var j = 0; j < areas.length; j++) {
+        areas[j].setAttribute('class', areas[j].getAttribute('data-tree-area') === selectedTree ? 'selected-tree-area' : '');
+      }
+    }
+
+    function showMap(key, keyboard) {
+      selectedStop = renderer.stops(plan).filter(function (stop) { return stop.key === key; })[0];
+      renderer.draw(svg, plan, {
+        mapOnly: true, selectedStop: key, focusStop: keyboard,
+        coverageColor: plan.mode === 'nine' ? null : uniformColor,
+        selectStop: function (newKey, focus) {
+          if (!busy) {
+            feedback.textContent = '';
+            showMap(newKey, focus);
+          }
+        },
+        selectTree: function (report) {
+          if (busy) return;
+          feedback.textContent = '';
+          showMap();
+          selectTree(report);
         }
-        showMap();
+      });
+      toggle.hidden = !selectedStop || plan.historical || plan.forecast ||
+        (plan.day_status && plan.day_status.no_water);
+      toggle.disabled = busy;
+      if (selectedStop) toggle.textContent = selectedStop.record ? 'Desmarcar rega' : 'Marcar como regado';
+      actions.hidden = toggle.hidden && !feedback.textContent;
+    }
+
+    function build(previous, message) {
+      post('build', {date: date, mode: mode}, function (error, updated) {
+        busy = false;
+        if (error) {
+          if (!previous) status.textContent = 'Não foi possível abrir o mapa. ' + error;
+          else {
+            busy = true;
+            feedback.textContent = message + ' Atualize a página para recalcular.';
+          }
+          return;
+        }
+        plan = updated;
+        var match = previous && renderer.stops(plan).filter(function (stop) {
+          return stop.point.id === previous.point.id && stop.point.x === previous.point.x &&
+            stop.point.y === previous.point.y && Boolean(stop.record) !== Boolean(previous.record);
+        })[0];
+        feedback.textContent = message || '';
+        showMap(match && match.key);
         svg.style.display = 'block';
         status.style.display = 'none';
-      } catch (error) {
-        status.textContent = 'Não foi possível abrir o mapa. ' + error.message;
-      }
+        if (match && !toggle.hidden) toggle.focus();
+      });
+    }
+
+    toggle.onclick = function () {
+      if (busy || !selectedStop || toggle.hidden || toggle.disabled) return;
+      var stop = selectedStop;
+      var path = stop.record ? 'undo' : 'confirm';
+      var payload = stop.record ? {id: stop.record.record_id} :
+        {run_id: plan.id, point_id: stop.point.id, minutes: stop.point.minutes};
+      busy = true;
+      toggle.disabled = true;
+      feedback.textContent = 'Salvando…';
+      post(path, payload, function (error) {
+        if (error) {
+          build(stop, error);
+          return;
+        }
+        build(stop, stop.record ? 'Rega desmarcada.' : 'Ponto marcado como regado.');
+      });
     };
-    request.send(JSON.stringify({date: date, mode: mode}));
+    build();
   })();
   </script>
 </body>
