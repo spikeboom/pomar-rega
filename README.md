@@ -9,6 +9,28 @@ dia, com um exemplo histórico do abacateiro calculado em 10/11/2026. No modo
 alternativo, o roteiro prioriza completar a dose da árvore no mesmo dia. Uma
 rega parcial continua como pendência e uma dose concluída inicia um novo ciclo.
 
+## Exemplo reproduzível de um período sem chuva
+
+A [demonstração no portfólio](https://robertocruz.tech/#pomar) usa um quintal fictício
+de 9,5 × 7,5 m com oito plantas. Para gerar os dados da demonstração em JSON, execute
+
+```sh
+python3 exemplo_seca.py > /tmp/pomar-exemplo.json
+```
+
+O script usa os perfis iniciais de `schema.sql` em memória e o planejador
+`build_limited` com até quatro paradas por dia, sem agrupar dias. O mapa particular,
+o banco de uso diário e os backups ficam fora desse cálculo.
+
+A última chuva repõe todos os ciclos. A primeira rega ocorre quatro dias depois.
+Cada cenário mantém o mesmo raio (1 m, 1,43 m ou 2 m) e vazão hipotética de
+10 L/min durante os três dias simulados. As projeções do quinto e do sexto dia
+pressupõem que as regas sugeridas nos dias anteriores aconteceram. Cada elemento
+de `balances` corresponde à árvore de mesmo índice em `trees`. O campo `due` indica
+se a dose venceu, `need` indica o saldo antes da rega e `credit` é o volume que o
+modelo abate desse saldo, em litros. O volume total que sai do aspersor pode ser
+maior que a soma dos créditos. As doses são hipóteses do projeto.
+
 ## Modo alternativo: limite de pontos por dia
 
 O seletor **Modo** no Calendário do aspersor permite alternar entre o modelo original
